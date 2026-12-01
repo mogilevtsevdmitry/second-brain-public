@@ -6,6 +6,10 @@
 
 В моём экземпляре **около 16,9 тыс. записей и 120 тыс. поисковых фрагментов**. SQLite-каталог занимает **1,24 ГБ**, а всё рабочее хранилище с архивом, вложениями, индексами, моделями и снимками — **около 100 ГБ**. Объём зависит от того, какие источники подключить.
 
+## Демо 3D-карты
+
+https://github.com/user-attachments/assets/44c6c349-67d8-4bff-a7fb-4dc6aedf04fd
+
 ## Первая установка на macOS
 
 Установите [Git](https://git-scm.com/install/mac), [uv](https://docs.astral.sh/uv/getting-started/installation/) и [Node.js 22](https://nodejs.org/en/download) с npm. Затем в терминале:
