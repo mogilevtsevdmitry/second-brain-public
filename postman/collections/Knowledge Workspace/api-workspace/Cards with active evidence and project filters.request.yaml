@@ -1,0 +1,17 @@
+$kind: http-request
+description: ""
+url: "{{baseUrl}}/api/workspace?project=string&kind=string&status=string&q=string&limit=50&offset=0&include_stale=false"
+method: GET
+headers:
+  Accept: application/json
+queryParams:
+  project: string
+  kind: string
+  status: string
+  q: string
+  limit: "50"
+  offset: "0"
+  include_stale: "false"
+settings: {}
+examples: ./.resources/Cards with active evidence and project filters.resources/examples
+order: 1000

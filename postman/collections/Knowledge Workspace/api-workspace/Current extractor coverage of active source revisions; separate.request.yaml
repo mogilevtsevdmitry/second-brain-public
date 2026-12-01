@@ -1,0 +1,8 @@
+$kind: http-request
+name: Current extractor coverage of active source revisions; separate from remote import completeness
+description: ""
+url: "{{baseUrl}}/api/workspace/progress"
+method: GET
+settings: {}
+examples: ./.resources/Current extractor coverage of active source revisions; separate.resources/examples
+order: 8000

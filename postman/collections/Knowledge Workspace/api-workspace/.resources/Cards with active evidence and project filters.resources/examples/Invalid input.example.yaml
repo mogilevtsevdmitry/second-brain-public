@@ -1,0 +1,26 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/api/workspace?project=string&kind=string&status=string&q=string&limit=50&offset=0&include_stale=true"
+  method: GET
+  headers:
+    Accept: application/json
+  queryParams:
+    project: string
+    kind: string
+    status: string
+    q: string
+    limit: "50"
+    offset: "0"
+    include_stale: "true"
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 422
+  statusText: Unprocessable Entity (WebDAV) (RFC 4918)
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: "{}"
+order: 2000

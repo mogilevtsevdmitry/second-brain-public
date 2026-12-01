@@ -1,0 +1,20 @@
+$kind: http-request
+description: ''
+url: '{{baseUrl}}/api/records?limit=30&offset=0'
+method: GET
+headers:
+  Accept: application/json
+queryParams:
+- key: limit
+  value: '30'
+- key: offset
+  value: '0'
+settings: {}
+examples: ./.resources/Recent conversations, paginated.resources/examples
+order: 1000
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: 'pm.test("HTTP 200", () => pm.response.to.have.status(200));
+
+    pm.test("JSON object", () => pm.expect(pm.response.json()).to.be.an("object"));'

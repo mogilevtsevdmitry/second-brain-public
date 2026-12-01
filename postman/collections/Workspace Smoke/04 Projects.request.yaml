@@ -1,0 +1,13 @@
+$kind: http-request
+name: 04 Projects
+order: 3000
+method: GET
+url: '{{baseUrl}}/api/workspace/projects'
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: 'pm.test("HTTP 200", () => pm.response.to.have.status(200));
+
+    const body=pm.response.json();
+
+    pm.test("Contract",()=>{ pm.expect(body.projects).to.be.an("array"); });'

@@ -1,0 +1,21 @@
+$kind: http-request
+name: Bounded Markdown/JSON context; confirmed evidence by default
+description: ""
+url: "{{baseUrl}}/api/workspace/context?project=string&max_chars=12000&include_candidates=true"
+method: GET
+headers:
+  Accept: application/json
+queryParams:
+  - key: project
+    value: string
+    disabled: false
+    description: "(Required) "
+  - key: max_chars
+    value: "12000"
+    disabled: false
+  - key: include_candidates
+    value: "true"
+    disabled: false
+settings: {}
+examples: ./.resources/Bounded Markdown-JSON context; confirmed evidence by default.resources/examples
+order: 2000

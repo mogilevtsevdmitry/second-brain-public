@@ -1,0 +1,17 @@
+$kind: http-example
+name: Total, processed and pending source revisions, all_current flag and extractor version
+request:
+  url: "{{baseUrl}}/api/workspace/progress"
+  method: GET
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: text/plain
+  body:
+    type: text
+    content: ""
+order: 1000

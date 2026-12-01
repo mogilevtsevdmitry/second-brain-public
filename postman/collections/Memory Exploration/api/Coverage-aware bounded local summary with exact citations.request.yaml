@@ -1,0 +1,32 @@
+$kind: http-request
+description: ''
+url: '{{baseUrl}}/api/records/:record_id/summary'
+method: POST
+headers:
+- key: X-Second-Brain
+  value: local
+  disabled: false
+  description: '(Required) '
+- key: Content-Type
+  value: application/json
+- key: Accept
+  value: application/json
+pathVariables:
+- key: record_id
+  value: e57c0c976faf297b0089e287
+  disabled: false
+  description: '(Required) '
+body:
+  type: json
+  content: '{"project": "Example", "mode": "quotes"}'
+settings: {}
+examples: ./.resources/Coverage-aware bounded local summary with exact citations.resources/examples
+order: 2000
+name: Coverage-aware bounded local summary with exact citations
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: 'pm.test("HTTP 200", () => pm.response.to.have.status(200));
+
+    pm.test("Evidence and scope", () => { const body=pm.response.json(); pm.expect(body.coverage.parts_considered).to.equal(body.coverage.total_parts);
+    pm.expect(body.verified).to.equal(false); });'

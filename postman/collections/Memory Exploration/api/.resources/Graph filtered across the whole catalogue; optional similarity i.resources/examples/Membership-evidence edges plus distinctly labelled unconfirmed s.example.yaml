@@ -1,0 +1,37 @@
+$kind: http-example
+name: Membership/evidence edges plus distinctly labelled unconfirmed similarity edges; all truncation disclosed
+request:
+  url: "{{baseUrl}}/api/graph?limit=3000&offset=0&project=string&source=string&q=string&similarity=false&min_similarity=0.85&record_id=ec77f2c1d01532be32847d29"
+  method: GET
+  headers:
+    Accept: application/json
+  queryParams:
+    limit: "3000"
+    offset: "0"
+    project: string
+    source: string
+    q: string
+    similarity: "false"
+    min_similarity: "0.85"
+    record_id: ec77f2c1d01532be32847d29
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "nodes": [],
+        "links": [],
+        "total_records": 4441,
+        "shown_records": 8696,
+        "truncated": false,
+        "similarity": {},
+        "next_offset": 6611
+      }
+order: 1000

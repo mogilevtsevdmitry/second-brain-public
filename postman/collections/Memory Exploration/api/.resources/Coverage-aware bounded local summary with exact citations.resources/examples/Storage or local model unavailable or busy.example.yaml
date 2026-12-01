@@ -1,0 +1,30 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/api/records/:record_id/summary"
+  method: POST
+  headers:
+    - key: X-Second-Brain
+      value: local
+      disabled: false
+      description: "(Required) "
+  pathVariables:
+    - key: record_id
+      value: e956336dce1f2fd2af0eca95
+      disabled: false
+      description: "(Required) "
+  body:
+    type: json
+    content: |-
+      {
+        "project": "string",
+        "mode": "quotes"
+      }
+response:
+  statusCode: 503
+  statusText: Service Unavailable
+  headers:
+    Content-Type: text/plain
+  body:
+    type: text
+    content: ""
+order: 5000

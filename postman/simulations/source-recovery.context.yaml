@@ -1,0 +1,36 @@
+version: 1
+purpose: Verify read-only GitLab ingestion, replay, and cursor preservation over actual HTTP.
+evidence:
+  - https://docs.gitlab.com/api/projects/
+  - https://docs.gitlab.com/api/merge_requests/
+  - https://docs.gitlab.com/api/notes/
+scope:
+  - Fixtures contain only synthetic project and discussion data.
+  - Owner workspace mock lookup was unavailable without a signed-in Postman workspace.
+  - This is a local contract-based dependency, never a claim about production GitLab behavior.
+scenarios:
+  - Notes return HTTP 500 after repository metadata is saved; project cursor must not advance.
+  - Healthy retry completes the discussion without duplicating records.
+  - HTTP 429 is classified as rate_limited.
+  - A dropped mock connection is normalized by the simulation gateway to HTTP 502; the importer preserves that observable failure.
+  - A separate real refused local TCP connection is classified as network_unavailable.
+  - Cross-origin redirects are blocked before credentials are forwarded.
+  - A synthetic catalogue of 2078 projects spans 21 HTTP pages and is returned completely.
+  - Selected-project metadata disables issues and merge requests before any calls to those disabled resources.
+unverified:
+  - DOMRF was unreachable during the original run. On 2026-11-03 authentication and project enumeration returned HTTP 200 without VPN changes; long-running imports still need runtime verification.
+assumptions:
+  - id: project-pagination-over-1000
+    status: supported
+    claim: The caller traverses all 21 pages of the synthetic 2078-project catalogue.
+    reason: The actual ReadOnlyHTTP client and page_items ran through the local Postman simulation; this proves caller pagination against the stand-in, not the contents of any real account.
+    verification: scripts/check_source_simulation.py returned project_pagination_over_1000=2078 on 2026-11-03. Prior recovery, retry, 429, disconnect and unsafe redirect checks also passed.
+    source: scripts/check_source_simulation.py; postman/mocks/code-hosting/default.js; backend/second_brain/remote_sources.py
+    updated_at: "2026-11-03"
+  - id: selected-project-feature-flags
+    status: supported
+    claim: The caller fetches detailed metadata for selected projects and skips disabled discussion resources.
+    reason: The compact project catalogue omits feature flags; the selected project endpoint supplies them. The stand-in rejects requests to disabled resources.
+    verification: The actual importer completed the disabled-resources scenario without error on 2026-11-03, in addition to the existing HTTP failure and retry checks.
+    source: scripts/check_source_simulation.py; postman/specs/code-hosting-dependency.yaml; postman/mocks/code-hosting/default.js
+    updated_at: "2026-11-03"

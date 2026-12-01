@@ -1,0 +1,13 @@
+$kind: http-request
+description: ''
+url: '{{baseUrl}}/api/graph'
+method: GET
+settings: {}
+examples: ./.resources/Actual project membership graph, with source conversations.resources/examples
+order: 1000
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: 'pm.test("HTTP 200", () => pm.response.to.have.status(200));
+
+    pm.test("JSON object", () => pm.expect(pm.response.json()).to.be.an("object"));'

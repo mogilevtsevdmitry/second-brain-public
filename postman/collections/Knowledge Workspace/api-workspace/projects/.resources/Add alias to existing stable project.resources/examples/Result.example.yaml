@@ -1,0 +1,28 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/api/workspace/projects/aliases"
+  method: POST
+  headers:
+    - key: X-Second-Brain
+      value: local
+      disabled: false
+      description: "(Required) "
+    - key: Accept
+      value: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "project_id": "3012d65b42be9944c640b127",
+        "alias": "string",
+        "merge_existing": false
+      }
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: "{}"
+order: 1000

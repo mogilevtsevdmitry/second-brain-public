@@ -1,0 +1,60 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/api/workspace/cards/:card_id/review"
+  method: POST
+  headers:
+    - key: X-Second-Brain
+      value: local
+      disabled: false
+      description: "(Required) "
+    - key: Accept
+      value: application/json
+  pathVariables:
+    - key: card_id
+      value: string
+      disabled: false
+      description: "(Required) "
+  body:
+    type: json
+    content: |-
+      {
+        "expected_version": "f57a110aa0125166c0cafd2bb22c8cfadf3b06233d2735914ad626dc9479f83a",
+        "status": "open",
+        "note": "string"
+      }
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "id": "string",
+        "version": "string",
+        "project": "string",
+        "kind": "string",
+        "status": "string",
+        "text": "string",
+        "stale": true,
+        "evidence": [
+          {
+            "record_id": "string",
+            "revision": "string",
+            "position": 3988,
+            "quote": "string",
+            "active": true,
+            "url": "string"
+          },
+          {
+            "record_id": "string",
+            "revision": "string",
+            "position": 1249,
+            "quote": "string",
+            "active": false,
+            "url": "string"
+          }
+        ]
+      }
+order: 1000

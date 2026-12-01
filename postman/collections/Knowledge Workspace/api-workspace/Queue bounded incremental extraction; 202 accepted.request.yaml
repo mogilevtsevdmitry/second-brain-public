@@ -1,0 +1,22 @@
+$kind: http-request
+description: ""
+url: "{{baseUrl}}/api/workspace/extract"
+method: POST
+headers:
+  - key: X-Second-Brain
+    value: local
+    disabled: false
+    description: "(Required) "
+  - key: Content-Type
+    value: application/json
+  - key: Accept
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "limit": 8
+    }
+settings: {}
+examples: ./.resources/Queue bounded incremental extraction; 202 accepted.resources/examples
+order: 5000

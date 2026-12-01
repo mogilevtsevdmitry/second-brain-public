@@ -1,0 +1,347 @@
+openapi: 3.0.3
+info:
+  title: Local memory exploration
+  version: 0.4.0
+  description: Project-scoped evidence, optional loopback-only generation, and similarity
+    navigation. Imported text is untrusted data.
+servers:
+- url: http://127.0.0.1:8765
+paths:
+  /api/answers:
+    post:
+      operationId: answerMemory
+      summary: Answer within one project with revision-pinned citations
+      parameters:
+      - $ref: '#/components/parameters/Local'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+              - question
+              - project
+              properties:
+                question:
+                  type: string
+                  minLength: 1
+                  maxLength: 500
+                project:
+                  type: string
+                  minLength: 1
+                  maxLength: 200
+                mode:
+                  type: string
+                  enum:
+                  - quotes
+                  - local
+                  default: quotes
+      responses:
+        '200':
+          description: Answer or an explicit insufficient-evidence result. Generated
+            statements remain unverified.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Answer'
+        '403':
+          description: Local mutation header missing
+        '422':
+          description: Invalid request or project
+        '503':
+          description: Storage or local model unavailable or busy
+  /api/records/{record_id}/summary:
+    post:
+      operationId: summarizeRecord
+      summary: Coverage-aware bounded local summary with exact citations
+      parameters:
+      - $ref: '#/components/parameters/Local'
+      - in: path
+        name: record_id
+        required: true
+        schema:
+          type: string
+          pattern: ^[a-f0-9]{24}$
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+              - project
+              properties:
+                project:
+                  type: string
+                  minLength: 1
+                  maxLength: 200
+                mode:
+                  type: string
+                  enum:
+                  - quotes
+                  - local
+                  default: quotes
+                expected_revision:
+                  type: string
+                  pattern: ^([a-f0-9]{64})?$
+                  default: ''
+      responses:
+        '200':
+          description: Summary with included/total parts and explicit truncation.
+            Not a confirmation of source claims.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Answer'
+        '403':
+          description: Local mutation header missing
+        '404':
+          description: Record not found in selected project
+        '422':
+          description: Invalid request
+        '503':
+          description: Storage or local model unavailable or busy
+        '409':
+          description: Selected source revision changed
+  /api/graph:
+    get:
+      operationId: exploreGraph
+      summary: Graph filtered across the whole catalogue; optional similarity is not
+        causality
+      parameters:
+      - in: query
+        name: limit
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 10000
+          default: 3000
+      - in: query
+        name: offset
+        schema:
+          type: integer
+          minimum: 0
+          default: 0
+      - in: query
+        name: project
+        schema:
+          type: string
+          maxLength: 200
+      - in: query
+        name: source
+        schema:
+          type: string
+          maxLength: 40
+      - in: query
+        name: q
+        schema:
+          type: string
+          maxLength: 200
+        description: Title or project name across the catalogue
+      - in: query
+        name: similarity
+        schema:
+          type: boolean
+          default: false
+      - in: query
+        name: min_similarity
+        schema:
+          type: number
+          minimum: 0.6
+          maximum: 1
+          default: 0.85
+      - in: query
+        name: record_id
+        schema:
+          type: string
+          pattern: ^([a-f0-9]{24})?$
+        description: Optional anchor and its vector neighbours across the selected
+          scope
+      responses:
+        '200':
+          description: Membership/evidence edges plus distinctly labelled unconfirmed
+            similarity edges; all truncation disclosed
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - nodes
+                - links
+                - total_records
+                - shown_records
+                - truncated
+                - similarity
+                properties:
+                  nodes:
+                    type: array
+                    items:
+                      type: object
+                  links:
+                    type: array
+                    items:
+                      type: object
+                  total_records:
+                    type: integer
+                  shown_records:
+                    type: integer
+                  truncated:
+                    type: boolean
+                  next_offset:
+                    type: integer
+                    nullable: true
+                  similarity:
+                    type: object
+                    description: Status, method, checked record count, threshold and
+                      coverage
+        '422':
+          description: Invalid query
+        '503':
+          description: Storage unavailable
+  /api/records/{record_id}/knowledge:
+    post:
+      operationId: suggestRecordKnowledge
+      summary: Suggest local-model candidates from exact quotations; never confirm
+        facts
+      parameters:
+      - $ref: '#/components/parameters/Local'
+      - in: path
+        name: record_id
+        required: true
+        schema:
+          type: string
+          pattern: ^[a-f0-9]{24}$
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+              - project
+              properties:
+                project:
+                  type: string
+                  minLength: 1
+                  maxLength: 200
+                expected_revision:
+                  type: string
+                  pattern: ^([a-f0-9]{64})?$
+                  default: ''
+      responses:
+        '200':
+          description: Candidate IDs and explicit evidence coverage; source revision
+            checked before write
+          content:
+            application/json:
+              schema:
+                type: object
+        '403':
+          description: Local mutation header missing
+        '404':
+          description: Record not found in project
+        '409':
+          description: Selected source revision changed
+        '422':
+          description: Invalid input
+        '503':
+          description: Model or writer unavailable
+  /api/search:
+    get:
+      operationId: searchWithOptionalReranker
+      summary: Hybrid retrieval with optional offline cross-encoder refinement
+      parameters:
+      - in: query
+        name: q
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 500
+      - in: query
+        name: project
+        schema:
+          type: string
+      - in: query
+        name: source
+        schema:
+          type: string
+      - in: query
+        name: mode
+        schema:
+          type: string
+          enum:
+          - hybrid
+          - lexical
+          default: hybrid
+      - in: query
+        name: rerank
+        schema:
+          type: boolean
+          default: false
+      responses:
+        '200':
+          description: Lexical/dense RRF; optional prepared offline model reranks
+            up to 40 unique records. Falls back without network if unavailable.
+          content:
+            application/json:
+              schema:
+                type: object
+        '422':
+          description: Invalid input
+        '503':
+          description: Storage unavailable
+components:
+  parameters:
+    Local:
+      in: header
+      name: X-Second-Brain
+      required: true
+      schema:
+        type: string
+        enum:
+        - local
+  schemas:
+    Answer:
+      type: object
+      required:
+      - status
+      - mode
+      - statements
+      - citations
+      - coverage
+      - generated
+      - verified
+      properties:
+        status:
+          type: string
+          enum:
+          - answered
+          - insufficient_evidence
+        mode:
+          type: string
+          enum:
+          - quotes
+          - local
+        generated:
+          type: boolean
+        verified:
+          type: boolean
+          enum:
+          - false
+        statements:
+          type: array
+          items:
+            type: object
+        citations:
+          type: array
+          items:
+            type: object
+        coverage:
+          type: object
+        warning:
+          type: string

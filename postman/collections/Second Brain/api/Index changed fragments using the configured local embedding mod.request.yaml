@@ -1,0 +1,8 @@
+$kind: http-request
+name: Index changed fragments using the configured local embedding model
+description: ""
+url: "{{baseUrl}}/api/index"
+method: POST
+settings: {}
+examples: ./.resources/Index changed fragments using the configured local embedding mod.resources/examples
+order: 7000

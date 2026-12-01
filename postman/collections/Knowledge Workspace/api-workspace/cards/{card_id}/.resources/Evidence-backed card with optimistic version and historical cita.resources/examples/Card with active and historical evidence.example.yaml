@@ -1,0 +1,50 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/api/workspace/cards/:card_id"
+  method: GET
+  headers:
+    Accept: application/json
+  pathVariables:
+    - key: card_id
+      value: 16d7904d0bf503dadc6d5f2b
+      disabled: false
+      description: "(Required) "
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "id": "string",
+        "version": "string",
+        "project": "string",
+        "kind": "string",
+        "status": "string",
+        "text": "string",
+        "stale": true,
+        "evidence": [
+          {
+            "record_id": "string",
+            "revision": "string",
+            "position": 3988,
+            "quote": "string",
+            "active": true,
+            "url": "string"
+          },
+          {
+            "record_id": "string",
+            "revision": "string",
+            "position": 1249,
+            "quote": "string",
+            "active": false,
+            "url": "string"
+          }
+        ]
+      }
+order: 1000

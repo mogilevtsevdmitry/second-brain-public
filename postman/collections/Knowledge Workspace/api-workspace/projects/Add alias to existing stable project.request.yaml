@@ -1,0 +1,24 @@
+$kind: http-request
+description: Optionally consolidate an existing derived project into target, preserving sources and review history.
+url: "{{baseUrl}}/api/workspace/projects/aliases"
+method: POST
+headers:
+  - key: X-Second-Brain
+    value: local
+    disabled: false
+    description: "(Required) "
+  - key: Content-Type
+    value: application/json
+  - key: Accept
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "project_id": "3012d65b42be9944c640b127",
+      "alias": "string",
+      "merge_existing": false
+    }
+settings: {}
+examples: ./.resources/Add alias to existing stable project.resources/examples
+order: 2000

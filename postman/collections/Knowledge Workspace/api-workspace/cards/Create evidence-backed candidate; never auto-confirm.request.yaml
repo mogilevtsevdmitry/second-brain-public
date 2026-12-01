@@ -1,0 +1,26 @@
+$kind: http-request
+description: ""
+url: "{{baseUrl}}/api/workspace/cards"
+method: POST
+headers:
+  - key: X-Second-Brain
+    value: local
+    disabled: false
+    description: "(Required) "
+  - key: Content-Type
+    value: application/json
+  - key: Accept
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "record_id": "aac3b27842d5182f0e93ee16",
+      "revision": "11497928af046e3725bcd6610c1ba45ec0483e9ff48b18b58a0b4bd833de508a",
+      "position": 2524,
+      "quote": "string",
+      "kind": "preference"
+    }
+settings: {}
+examples: ./.resources/Create evidence-backed candidate; never auto-confirm.resources/examples
+order: 1000

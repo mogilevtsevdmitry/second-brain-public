@@ -1,0 +1,18 @@
+$kind: http-request
+name: 05 Invalid budget
+order: 4000
+method: GET
+url: '{{baseUrl}}/api/workspace/context?project=Atlas&max_chars=10'
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: 'pm.test("HTTP 422", () => pm.response.to.have.status(422));
+
+    const body=pm.response.json();
+
+    pm.test("Contract",()=>{ pm.expect(body.detail).to.be.a("string"); });'
+queryParams:
+- key: project
+  value: Atlas
+- key: max_chars
+  value: '10'

@@ -1,0 +1,21 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/api/search?q=string&mode=hybrid&source=string&project=string"
+  method: GET
+  queryParams:
+    q: string
+    mode: hybrid
+    source: string
+    project: string
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: text/plain
+  body:
+    type: text
+    content: ""
+order: 1000

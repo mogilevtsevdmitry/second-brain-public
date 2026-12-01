@@ -1,0 +1,17 @@
+$kind: http-request
+name: 05 Out of scope inference
+order: 5000
+method: POST
+url: '{{baseUrl}}/api/records/e57c0c976faf297b0089e287/knowledge'
+headers:
+- key: X-Second-Brain
+  value: local
+- key: Content-Type
+  value: application/json
+body:
+  type: json
+  content: '{"project":"Other"}'
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: pm.test("Outside scope rejected before inference", () => pm.response.to.have.status(404));

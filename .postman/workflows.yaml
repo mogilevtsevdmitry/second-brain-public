@@ -1,0 +1,8 @@
+workflows:
+  syncSpecToCollection:
+    - spec: ../postman/specs/second-brain.yaml
+      collection: ../postman/collections/Second Brain
+    - spec: ../postman/specs/knowledge-workspace.yaml
+      collection: ../postman/collections/Knowledge Workspace
+    - spec: ../postman/specs/memory-exploration.yaml
+      collection: ../postman/collections/Memory Exploration

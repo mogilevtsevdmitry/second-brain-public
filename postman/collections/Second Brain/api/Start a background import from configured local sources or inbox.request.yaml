@@ -1,0 +1,15 @@
+$kind: http-request
+description: ""
+url: "{{baseUrl}}/api/imports"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "source": "all"
+    }
+settings: {}
+examples: ./.resources/Start a background import from configured local sources or inbox.resources/examples
+order: 5000

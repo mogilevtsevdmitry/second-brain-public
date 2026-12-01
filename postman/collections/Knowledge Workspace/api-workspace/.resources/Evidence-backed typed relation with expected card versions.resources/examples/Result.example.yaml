@@ -1,0 +1,30 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/api/workspace/relations"
+  method: POST
+  headers:
+    - key: X-Second-Brain
+      value: local
+      disabled: false
+      description: "(Required) "
+    - key: Accept
+      value: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "source_id": "08de49c49b5ef5a71f7d61e5",
+        "target_id": "c0eda7bc9eea8263cf44a08a",
+        "kind": "arose_from",
+        "source_version": "6f77f7aefcb7ebe4c3a2fef18aa025a705246beda89f6c697f951768ea218955",
+        "target_version": "2e3567f5b887c8670cd479ea45c339141e5aead03a4b5f56c943d7864f4c8cef"
+      }
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: "{}"
+order: 1000

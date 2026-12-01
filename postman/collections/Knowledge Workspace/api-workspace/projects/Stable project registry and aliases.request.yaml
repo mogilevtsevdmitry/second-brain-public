@@ -1,0 +1,11 @@
+$kind: http-request
+description: ""
+url: "{{baseUrl}}/api/workspace/projects?project=string"
+method: GET
+headers:
+  Accept: application/json
+queryParams:
+  project: string
+settings: {}
+examples: ./.resources/Stable project registry and aliases.resources/examples
+order: 1000

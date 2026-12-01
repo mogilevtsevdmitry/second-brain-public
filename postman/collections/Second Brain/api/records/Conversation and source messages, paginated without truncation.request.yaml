@@ -1,0 +1,15 @@
+$kind: http-request
+description: ""
+url: "{{baseUrl}}/api/records/:id?offset=0&limit=100"
+method: GET
+queryParams:
+  offset: "0"
+  limit: "100"
+pathVariables:
+  - key: id
+    value: string
+    disabled: false
+    description: "(Required) "
+settings: {}
+examples: ./.resources/Conversation and source messages, paginated without truncation.resources/examples
+order: 2000

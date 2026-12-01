@@ -1,0 +1,11 @@
+version: 1
+id: d6d6c7cb-5206-4721-9b8c-71c6ffca99f2
+name: code-hosting
+slug: code-hosting
+protocol: http
+port: 4500
+scenarios:
+- name: default
+  path: ./default.js
+  default: true
+interceptRequests: true

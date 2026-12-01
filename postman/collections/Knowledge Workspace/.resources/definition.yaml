@@ -1,0 +1,4 @@
+$kind: collection
+description: Loopback-only evidence-backed knowledge; no external model calls.
+variables:
+  baseUrl: http://127.0.0.1:8765

@@ -1,0 +1,4 @@
+$kind: collection
+description: Loopback-only personal memory API. Same-origin mutations; no cloud publication.
+variables:
+  baseUrl: http://127.0.0.1:8765

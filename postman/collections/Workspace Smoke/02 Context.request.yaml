@@ -1,0 +1,19 @@
+$kind: http-request
+name: 02 Context
+order: 1000
+method: GET
+url: '{{baseUrl}}/api/workspace/context?project=Atlas&max_chars=1000'
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: 'pm.test("HTTP 200", () => pm.response.to.have.status(200));
+
+    const body=pm.response.json();
+
+    pm.test("Contract",()=>{ pm.expect(body.markdown.length).to.be.at.most(1000);
+    pm.expect(body.markdown).not.to.include("закрытую"); });'
+queryParams:
+- key: project
+  value: Atlas
+- key: max_chars
+  value: '1000'

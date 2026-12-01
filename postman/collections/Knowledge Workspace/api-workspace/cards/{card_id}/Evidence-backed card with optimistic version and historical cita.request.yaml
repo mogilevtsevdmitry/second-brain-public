@@ -1,0 +1,15 @@
+$kind: http-request
+name: Evidence-backed card with optimistic version and historical citations
+description: ""
+url: "{{baseUrl}}/api/workspace/cards/:card_id"
+method: GET
+headers:
+  Accept: application/json
+pathVariables:
+  - key: card_id
+    value: 16d7904d0bf503dadc6d5f2b
+    disabled: false
+    description: "(Required) "
+settings: {}
+examples: ./.resources/Evidence-backed card with optimistic version and historical cita.resources/examples
+order: 1000

@@ -1,0 +1,21 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/api/workspace/week?project=string&start=1964-01-22"
+  method: GET
+  headers:
+    Accept: application/json
+  queryParams:
+    project: string
+    start: 1964-01-22
+  body:
+    type: text
+    content: ""
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: "{}"
+order: 1000

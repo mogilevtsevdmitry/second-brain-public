@@ -1,0 +1,17 @@
+$kind: http-request
+name: Upload an exported chat JSON or bounded ZIP into the import inbox
+description: ""
+url: "{{baseUrl}}/api/uploads"
+method: POST
+headers:
+  Content-Type: multipart/form-data
+body:
+  type: formdata
+  content:
+    - type: file
+      key: file
+      src: ""
+      description: "(Required) "
+settings: {}
+examples: ./.resources/Upload an exported chat JSON or bounded ZIP into the import inbo.resources/examples
+order: 6000

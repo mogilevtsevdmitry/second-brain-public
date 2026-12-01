@@ -1,0 +1,24 @@
+$kind: http-request
+name: Graph filtered across the whole catalogue; optional similarity i
+description: ''
+url: '{{baseUrl}}/api/graph?project=Example&similarity=true'
+method: GET
+headers:
+  Accept: application/json
+queryParams:
+- key: project
+  value: Example
+- key: similarity
+  value: 'true'
+settings: {}
+examples: ./.resources/Graph filtered across the whole catalogue; optional similarity
+  i.resources/examples
+order: 3000
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: 'pm.test("HTTP 200", () => pm.response.to.have.status(200));
+
+    pm.test("Evidence and scope", () => { const body=pm.response.json(); pm.expect(body.shown_records).to.equal(2);
+    pm.expect(body.links.some(l => l.kind === "similarity" && l.confirmed === false)).to.equal(true);
+    });'

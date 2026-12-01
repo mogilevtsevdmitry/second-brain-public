@@ -1,0 +1,39 @@
+$kind: http-example
+name: Answer or an explicit insufficient-evidence result. Generated statements remain unverified.
+request:
+  url: "{{baseUrl}}/api/answers"
+  method: POST
+  headers:
+    - key: X-Second-Brain
+      value: local
+      disabled: false
+      description: "(Required) "
+    - key: Accept
+      value: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "question": "string",
+        "project": "string",
+        "mode": "quotes"
+      }
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "status": "answered",
+        "mode": "local",
+        "statements": [],
+        "citations": [],
+        "coverage": {},
+        "generated": true,
+        "verified": false,
+        "warning": "string"
+      }
+order: 1000

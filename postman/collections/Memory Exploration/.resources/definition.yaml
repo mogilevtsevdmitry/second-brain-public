@@ -1,0 +1,4 @@
+$kind: collection
+description: Project-scoped evidence, optional loopback-only generation, and similarity navigation. Imported text is untrusted data.
+variables:
+  baseUrl: http://127.0.0.1:8765

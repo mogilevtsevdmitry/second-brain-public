@@ -1,0 +1,15 @@
+$kind: http-request
+description: ''
+url: '{{baseUrl}}/api/status'
+method: GET
+headers:
+  Accept: application/json
+settings: {}
+examples: ./.resources/Storage, source, index and export status.resources/examples
+order: 2000
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: 'pm.test("HTTP 200", () => pm.response.to.have.status(200));
+
+    pm.test("JSON object", () => pm.expect(pm.response.json()).to.be.an("object"));'

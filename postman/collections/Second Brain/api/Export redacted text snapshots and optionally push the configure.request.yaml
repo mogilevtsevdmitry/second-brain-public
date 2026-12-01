@@ -1,0 +1,16 @@
+$kind: http-request
+name: Export redacted text snapshots and optionally push the configured private repository
+description: ""
+url: "{{baseUrl}}/api/exports"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "push": false
+    }
+settings: {}
+examples: ./.resources/Export redacted text snapshots and optionally push the configure.resources/examples
+order: 8000
