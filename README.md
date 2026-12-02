@@ -1,18 +1,20 @@
 # Second Brain
 
-**Second Brain** — локальная память для ИИ-чатов, заметок и проектной истории. В репозитории около **1,2 МБ исходников и документации**, включая пошаговую установку на macOS.
+**English** | [Русский](README.ru.md)
 
-После установки приложение собирает базу из выбранных источников, например чатов Codex и Claude, экспортов ChatGPT и заметок Obsidian. Оно сохраняет оригиналы, разбивает тексты на фрагменты и локально строит поисковый индекс. Потом можно искать по словам и по смыслу, открывать исходные сообщения и смотреть связи между проектами и записями на 3D-карте.
+**Second Brain** is a local personal knowledge base for AI chats, notes, and project history. The repository contains about **1.2 MB of source files and documentation**, including a guided macOS setup.
 
-В моём экземпляре **около 16,9 тыс. записей и 120 тыс. поисковых фрагментов**. SQLite-каталог занимает **1,24 ГБ**, а всё рабочее хранилище с архивом, вложениями, индексами, моделями и снимками — **около 100 ГБ**. Объём зависит от того, какие источники подключить.
+After installation, choose sources such as Codex and Claude chats, ChatGPT exports, and Obsidian notes. Second Brain preserves the originals, splits text into excerpts, and builds its search index on your device. You can search by keyword or meaning, open the original messages, and explore connections between projects and records on a 3D graph.
 
-## Демо 3D-карты
+My installation holds **about 16,900 records and 120,000 searchable excerpts**. The SQLite catalog takes **1.24 GB**. The full data store, including archives, attachments, indexes, models, and snapshots, takes **about 100 GB**. Storage usage depends on the sources you connect.
+
+## 3D graph demo
 
 https://github.com/user-attachments/assets/44c6c349-67d8-4bff-a7fb-4dc6aedf04fd
 
-## Первая установка на macOS
+## First-time setup on macOS
 
-Установите [Git](https://git-scm.com/install/mac), [uv](https://docs.astral.sh/uv/getting-started/installation/) и [Node.js 22](https://nodejs.org/en/download) с npm. Затем в терминале:
+Install [Git](https://git-scm.com/install/mac), [uv](https://docs.astral.sh/uv/getting-started/installation/), and [Node.js 22](https://nodejs.org/en/download) with npm. Run these commands in Terminal.
 
 ```sh
 git clone https://github.com/mogilevtsevdmitry/second-brain-public.git
@@ -20,45 +22,42 @@ cd second-brain-public
 ./setup.sh
 ```
 
-Мастер предложит указать папку данных на Mac или подключённом диске, выбрать источники для локального импорта и настроить генерацию. Можно начать с поиска и цитат без LLM, выбрать Ollama или подключить Claude Code, Codex и совместимые с OpenAI API.
+The setup wizard asks where to store data on your Mac or a mounted drive, which sources to import locally, and how to configure generation. You can start with search and quotations only, use Ollama, or connect Claude Code, Codex, or an OpenAI-compatible API.
 
-- **Codex / Claude Code.** Установите актуальный [Codex CLI](https://developers.openai.com/codex/cli) или [Claude Code](https://code.claude.com/docs/en/setup). Мастер использует существующий вход на Mac и предложит авторизацию, если вы ещё не вошли. Вычисление выполняется у облачного провайдера.
-- **SimpleClaw или другой OpenAI-совместимый API.** Укажите базовый URL (`https://simple-claw.ru/v1` для SimpleClaw), идентификатор модели и ключ API. Ключ вводится скрыто и хранится в `~/.secrets/second-brain/generation.json` с правами `0600`. Конфигурация содержит только ссылку на файл.
-- **Ollama.** Для локальной генерации подготовьте модель по [инструкции Ollama](docs/local-model.md). Поисковые эмбеддинги всегда считаются локально.
+- **Codex / Claude Code.** Install a current version of [Codex CLI](https://developers.openai.com/codex/cli) or [Claude Code](https://code.claude.com/docs/en/setup). The wizard uses your existing CLI sign-in and offers to sign in if needed. The provider processes generation requests in the cloud.
+- **SimpleClaw or another OpenAI-compatible API.** Enter the base URL (`https://simple-claw.ru/v1` for SimpleClaw), model ID, and API key. The wizard hides the key as you type and stores it in `~/.secrets/second-brain/generation.json` with `0600` permissions. The configuration stores a reference to that file.
+- **Ollama.** Follow the [Ollama setup guide](docs/local-model.md) for local generation. Search embeddings are always computed on your device.
 
-Для проверки модели мастер отправляет вымышленный запрос. Для запросов по памяти отдельно выберите разрешённые источники. Провайдер получает вопрос и ограниченные фрагменты только при ручном запуске генерации или предложения карточек. Поиск, импорт и подборка цитат продолжают работать без генерации.
+The wizard sends a fictional request to test the model. Select the sources you allow the provider to use for requests about your data. The provider receives the question and a limited set of excerpts only when you explicitly request an answer or card suggestions. Search, imports, and quotations remain available without generation.
 
-После установки откроется [локальный интерфейс](http://127.0.0.1:8765). Он запускается автоматически при входе в macOS. Данные в выбранной папке шифруются средствами диска, если включён FileVault или выбран зашифрованный том. Настройки находятся в `~/.config/second-brain/config.json`. Для уже установленного приложения используйте инструкцию обновления ниже.
+The [local web interface](http://127.0.0.1:8765) opens after installation. The app starts automatically when you sign in to macOS. FileVault or an encrypted volume protects the data folder at rest. Settings are stored in `~/.config/second-brain/config.json`. For an existing installation, follow the update instructions below.
 
+## Version 0.4
 
-## Версия 0.4
+- Resumable Obsidian scans and faster email backfills between regular import cycles.
+- Previously indexed excerpts retain their ready state. Search and project lists use registered aliases.
+- Source quotations and local drafts of answers and summaries with verifiable citations.
+- Local card suggestions, explicit deadlines and owners, and visible disagreements. You review suggestions before they are confirmed.
+- Search, filters, and pagination across the graph, with tentative similarity links shown separately.
+- Optional local cross-encoder reranking and a cache of verified text revisions.
 
-- Возобновляемый обход Obsidian и ускоренная догрузка почты между обычными циклами.
-- Стабильная готовность прежних фрагментов, общий поиск/список проектов по зарегистрированным алиасам.
-- Подборка цитат и локальные черновики ответов/сводок с проверяемыми ссылками.
-- Локальные предложения карточек, явные сроки/ответственные и показ расхождений; без автоматического подтверждения.
-- Поиск/фильтры/страницы всей карты и отдельные предположительные рёбра сходства.
-- Необязательное локальное уточнение выдачи cross-encoder и кэш проверенных текстовых ревизий.
+See the [architecture](docs/architecture.md), [local model](docs/local-model.md), [sources and backfill](docs/autonomous-completion.md), and [external dependencies](docs/operator-boundaries.md) guides.
 
-Инструкции: [архитектура](docs/architecture.md), [локальная модель](docs/local-model.md),
-[источники и догрузка](docs/autonomous-completion.md), [внешние зависимости](docs/operator-boundaries.md).
+## Version 0.2 — connected memory
 
+Local adapters import **Claude Desktop/Code, Codex, Cursor, OpenCode, Kimi, and Obsidian Markdown**. Read-only connectors are available for **GitHub, GitLab, Gmail, Yandex Mail, and CalDAV**. For Telegram Desktop, use a JSON export. Continuous Telegram sync and ChatGPT server-side history require separate access or exports.
 
-## Выпуск 0.2 — подключённая память
+The Sources page shows each source's status, latest update, record count, and remaining history. Saved prompts from older Cursor versions are marked separately. The app shows only replies present in the client cache. Large histories are imported in batches so an error in one source leaves the others running. IMAP uses `EXAMINE` and `BODY.PEEK` to leave messages, folders, and flags unchanged.
 
-Локальные адаптеры теперь читают **Claude Desktop/Code, Codex, Cursor, OpenCode, Kimi и Markdown Obsidian**. Дополнительно доступны read-only подключения **GitHub, GitLab, Gmail/Яндекс.Почты и CalDAV**. Telegram Desktop JSON принимается через экспорт. Нативная постоянная синхронизация Telegram и серверная история ChatGPT требуют отдельного доступа/экспорта.
+The email cursor is saved after every processed message. After an interruption, scanning resumes from the next folder and includes custom IMAP folders. Gmail uses All Mail when the server advertises it. Unavailable or oversized messages stay in the retry queue. GitLab project discovery goes beyond the first thousand projects and reports an error if it reaches its safety limit. To restrict an account to specific projects, set `project_paths` to a list of exact `group/project` paths.
 
-На странице источников видны состояние, время последнего обновления, количество записей и оставшаяся история. Сохранённые запросы старого Cursor помечаются отдельно: ответы, которых нет в клиентском кеше, не выдумываются. Длинная история загружается порциями, а ошибки одного источника не останавливают остальные. Почта читается через EXAMINE/BODY.PEEK: флаги, папки и письма не изменяются.
+Full, consistent backups are encrypted with **restic** and stored in the configured iCloud Drive or Yandex Disk folders. Automatic full backups run once a day after midnight (`backup_timezone` defaults to `Asia/Yekaterinburg`). A missed backup runs at the first opportunity after the Mac wakes or the drive reconnects. Each destination is tracked separately across restarts, so retries target failed destinations. You can also start a manual backup. Import and text export run on a separate five-minute cycle. The interface shows local snapshot creation, confirmed remote upload, and restore verification as separate states. GitHub text exports contain redacted text. Binary attachments and catalogs stay local.
 
-Почтовый курсор сохраняется после каждого обработанного письма. После прерывания обход продолжается со следующей папки; пользовательские IMAP-папки тоже включены. Gmail использует All Mail, если сервер объявляет её. Недоступные или слишком большие письма остаются в очереди повторов. В GitLab список проектов читается за пределами первой тысячи; при достижении защитного лимита возникает явная ошибка вместо незаметного усечения. Для ограничения области можно задать `project_paths` в конфигурации конкретного GitLab-аккаунта — список точных `group/project`.
+If a backup destination has less than 1 GiB free, the app pauses new backups, reports the shortage, and retains information about the previous snapshot. Increase `minimum_free_bytes` for a destination that needs more room for attachments.
 
-Полные согласованные копии памяти шифруются **restic** и сохраняются в настроенные папки iCloud/Яндекс.Диска. Автоматические полные копии создаются раз в сутки после полуночи (`backup_timezone`, по умолчанию `Asia/Yekaterinburg`). Если Mac спал или диск был отключён, пропущенная копия создаётся при ближайшей возможности. Успешная копия каждого назначения учитывается отдельно, в том числе после перезапуска; неудачная повторяется без дублирования успешной. Кнопка ручной копии доступна в любое время. Импорт и текстовый экспорт сохраняют отдельный пятиминутный цикл. Наличие локального снимка не выдаётся за подтверждённую удалённую загрузку: эти состояния показаны отдельно. Проверка восстановления также отдельная. Бинарные вложения и каталоги не отправляются в GitHub; там остаётся отредактированная текстовая копия.
+Cloud-client checks run in the background and apply to a specific snapshot. Each new version needs its own upload confirmation. For large GitLab accounts, the app requests a compact project list and fetches details only for the selected projects. The starting account rotates between passes so other accounts get time even when one server responds slowly.
 
-Если в папке назначения свободно меньше 1 ГиБ, новый restic backup не начинается; интерфейс показывает нехватку места и сохраняет сведения о предыдущем снимке. Порог можно повысить через `minimum_free_bytes` для конкретного backup target. Эта предварительная проверка не заменяет достаточный запас места для больших новых вложений.
-
-Проверка облачного клиента выполняется в фоне и относится к конкретному снимку: подтверждение старой версии не переносится на новую. Для больших GitLab-аккаунтов запрашивается компактный список проектов, подробности — только для выбранных проектов. Начальный аккаунт чередуется между проходами, чтобы один медленный сервер не занимал весь бюджет второго.
-
-Установка обновления из чистого коммита:
+To update an installation, start from a clean commit and run the following commands.
 
 ```sh
 uv sync --python 3.12
@@ -67,9 +66,9 @@ npm --prefix web run build
 python3 scripts/update.py
 ```
 
-Обновление готовит отдельную версию приложения, сохраняет старые код/конфигурацию и страховой снимок SQLite, переключает приложение с проверкой работоспособности. При неудаче возвращает прежний код и настройки. Существующие эмбеддинги переносятся в кеш; неизменившийся текст больше не вычисляется заново при каждой новой реплике.
+The updater stages a separate release, preserves the previous code and configuration, and makes a SQLite safety snapshot. It switches versions and checks that the app starts. If the check fails, it restores the prior release and configuration. Existing embeddings are moved into the cache so unchanged text can be reused after a new chat message is added.
 
-Подключения почты настраиваются в интерфейсе: пароль приложения сохраняется только в `~/.secrets/second-brain/connections/`, права 0600, и никогда не возвращается API. Не передавайте пароли через чат. Доступы GitLab задаются ссылками на файлы защищённого хранилища. Адаптеры не читают клиентские таблицы account/credential и не переносят OAuth-сессии между приложениями.
+Set up mail accounts in the web interface. App passwords are stored under `~/.secrets/second-brain/connections/` with `0600` permissions. The API keeps them private. Enter passwords only in the app. Configure GitLab credentials as references to files in the protected store. Adapters keep credential databases and OAuth sessions in their original clients.
 
 ```sh
 uv run second-brain sources
@@ -79,87 +78,87 @@ uv run second-brain backup
 uv run second-brain restore-check --target icloud
 ```
 
-Ключ restic находится отдельно от данных в защищённом хранилище. Для восстановления после потери Mac нужна его независимая защищённая копия. Удаление старых резервных снимков автоматически не выполняется.
+The restic key is stored separately from the data in a protected directory. Keep an independent secure copy so you can restore after losing the Mac. Older snapshots are retained until you remove them.
 
-Личная память с контекстом: импорт ИИ-чатов, локальный гибридный поиск и карта связей между проектами и разговорами. Интерфейс на русском, светлая и тёмная темы, переход из найденного фрагмента к исходному разговору.
+The interface is in Russian, with light and dark themes. Search results link back to the original conversation.
 
-## Основа первого выпуска
+## Core features from the first release
 
-- Импорт локальной истории Codex, в том числе веток и сжатых журналов, и Claude Code.
-- Импорт JSON/ZIP ChatGPT, JSON Claude и переносимого формата других клиентов.
-- Полные сообщения, неизменяемые ревизии, инкрементальный повторный импорт.
-- Поиск SQLite FTS5/BM25 + локальные многоязычные эмбеддинги E5 + LanceDB + RRF.
-- Отдельная 3D-карта реальных связей проектов, разговоров и источников: вращение, приближение, поиск узла, плавное погружение и подписи с учётом масштаба.
-- Текстовые версии в отдельном private-репозитории GitHub: маскировка секретов, gitleaks, повтор неотправленных коммитов и проверка удалённого HEAD.
-- Поддержка зашифрованного APFS-образа и проверка UUID внешнего тома перед записью.
-- Интерфейс и API доступны только на `127.0.0.1`; изменяющие запросы защищены проверкой Origin и специального заголовка.
+- Import local Codex history, including branches and compressed logs, and local Claude Code history.
+- Import ChatGPT JSON/ZIP, Claude JSON, and a portable format for other clients.
+- Preserve full messages and immutable revisions. Re-import incrementally.
+- Combine SQLite FTS5/BM25, local multilingual E5 embeddings, LanceDB, and reciprocal rank fusion (RRF).
+- Explore real links among projects, conversations, and sources in 3D, with orbit, zoom, node search, focus transitions, and zoom-aware labels.
+- Export text revisions to a separate private GitHub repository, with secret redaction, gitleaks scanning, retries for pending commits, and remote HEAD verification.
+- Use an encrypted APFS image and verify the external volume UUID before writing.
+- Serve the web interface and API only on `127.0.0.1`. Mutating requests require an allowed Origin and a dedicated header.
 
-Серверный режим и авторизация личной Telegram-сессии остаются отдельными этапами. Локальные черновики ответов и предположительные рёбра сходства доступны в 0.4. Данные приложения и текстовая копия никогда не размещаются в репозитории исходников.
+Server mode and personal Telegram session authorization are planned separately. Version 0.4 includes local answer drafts and tentative similarity links. Application data stays on your device. If enabled, the text copy goes into a separate private repository.
 
-## Ручной запуск с зашифрованным образом
+## Manual setup with an encrypted disk image
 
-Нужны Python 3.12, uv, Node.js 22, Git. Для сжатых сессий — zstd; для GitHub — gh и gitleaks. На macOS скрипт подготовки использует hdiutil/diskutil.
+Install Python 3.12, uv, Node.js 22, and Git. Install zstd for compressed sessions, plus gh and gitleaks for GitHub exports. The storage script uses hdiutil and diskutil on macOS.
 
 ```sh
 uv sync --python 3.12
 npm --prefix web ci
 npm --prefix web run build
-diskutil info "/Volumes/Мой диск"
-python3 scripts/storage.py init --external-volume "/Volumes/Мой диск" --external-uuid "UUID тома"
+diskutil info "/Volumes/My Disk"
+python3 scripts/storage.py init --external-volume "/Volumes/My Disk" --external-uuid "VOLUME_UUID"
 uv run second-brain import
 uv run second-brain serve
 ```
 
-Открыть [локальное приложение](http://127.0.0.1:8765).
+Open the [local app](http://127.0.0.1:8765).
 
-Возьмите значение `Volume UUID` из вывода `diskutil info`. Подготовка создаёт зашифрованный образ внутри выбранного тома без форматирования. Путь и UUID сохраняются для следующих вызовов `mount`. Ключ восстановления находится в `~/.secrets/second-brain/storage.key`, настройки — в `~/.config/second-brain/config.json`. Сохраните независимую защищённую копию ключа. Потеря ключа означает потерю доступа к зашифрованным данным. Смонтированный том доступен текущему пользователю. Шифрование защищает данные на отключённом или заблокированном носителе.
+Use the `Volume UUID` from `diskutil info`. The script creates an encrypted image on the chosen volume without formatting the disk. It stores the path and UUID for later `mount` commands. The recovery key is in `~/.secrets/second-brain/storage.key` and settings are in `~/.config/second-brain/config.json`. Keep a separate secure copy of the key. Losing it means losing access to the encrypted data. The mounted volume is accessible to the current user. Encryption protects the data when the drive is disconnected or locked.
 
-Первое индексирование скачивает закреплённую ONNX-модель; после загрузки поиск работает без интернета. Индекс строится в фоне порциями. До его завершения смысловая часть покрывает только готовые фрагменты; полнотекстовый поиск доступен по всей импортированной истории.
+The first indexing run downloads a pinned ONNX model. After that, search works offline. The index builds in background batches. Semantic search covers excerpts as they become ready, and full-text search covers all imported records.
 
 ```sh
 uv run second-brain index
-uv run second-brain search --query 'почему отложили миграцию'
+uv run second-brain search --query 'why we postponed the migration'
 uv run second-brain export
-# После настройки отдельного private-репозитория:
+# After configuring a separate private repository
 python3 scripts/storage.py mount --github-repo owner/second-brain-texts --auto-push
 uv run second-brain export --push
 ```
 
-Процесс приложения проверяет новые разговоры и отправляет тексты каждые 5 минут, при доступных диске и сети. Между циклами догоняет смысловой индекс. При выключенном Mac работа не выполняется. Текстовая копия не содержит бинарных вложений, моделей, ключей и поисковых баз.
+The app checks for new conversations and exports text every five minutes when the disk and network are available. Semantic indexing continues between cycles while the Mac is on. The text export excludes binary attachments, models, keys, and search databases.
 
-## Файлы экспорта чатов
+## Chat export files
 
-В интерфейсе «Источники → Загрузить файл» принимаются JSON/ZIP до 50 МиБ. ZIP читается без распаковки на диск и должен содержать `conversations.json` до 100 МиБ. Для больших выгрузок используйте несколько JSON-файлов в `inbox/` хранилища. Вложения из выгрузок автоматически не скачиваются.
+In the Russian interface, use **Источники → Загрузить файл** (Sources → Upload file). It accepts JSON or ZIP files up to 50 MiB. The app reads ZIPs without extracting them to disk. A ZIP must contain a `conversations.json` file of at most 100 MiB. For larger exports, split them into JSON files and put them in the data store's `inbox/` directory. For attachments in exports, keep the original files separately.
 
-Переносимый формат:
+**Portable conversation format**
 
 ```json
 {
   "id": "stable-conversation-id",
-  "title": "Выбор архитектуры",
+  "title": "Choosing an architecture",
   "project": "Example",
   "messages": [
-    {"role": "user", "text": "Почему выбрали локальную базу?", "timestamp": "2026-11-03T10:00:00Z"},
-    {"role": "assistant", "text": "Для автономной работы одного пользователя."}
+    {"role": "user", "text": "Why did we choose a local database?", "timestamp": "2026-11-03T10:00:00Z"},
+    {"role": "assistant", "text": "So one user can work offline."}
   ]
 }
 ```
 
-Поддерживается и массив таких разговоров. Исходные журналы сохраняются локально в зашифрованном архиве; в UI/текстовый экспорт входят пользовательские и текстовые ответы ассистента. Служебные вставки и результаты инструментов не показываются как отдельные сообщения. Для Codex сохраняется выбранная ветка; Для Kimi и OpenCode есть локальные адаптеры; остальные неподдержанные форматы можно передать переносимым JSON.
+Arrays of conversations use the same format. Source logs are stored locally in the encrypted archive. The interface and text export show user messages and textual assistant replies. Tool output and internal messages stay in the source logs. Codex imports preserve the selected conversation branch. Kimi and OpenCode have local adapters. Use the portable JSON format for other clients.
 
-## Структура
+## Repository layout
 
 ```text
-backend/second_brain/  API, каталог, импорт, поиск, экспорт, фоновые задачи
-web/                  React + TypeScript + Vite, локальные шрифты
-scripts/              хранилище, установка, проверка поиска
-postman/              OpenAPI и локальная проверочная коллекция
-docs/                 архитектура и правила эксплуатации
+backend/second_brain/  API, catalog, imports, search, exports, background jobs
+web/                  React + TypeScript + Vite, local fonts
+scripts/              Storage, installation, and search evaluation
+postman/              OpenAPI and local test collections
+docs/                 Architecture and operations guides
 ```
 
-Установка вне временного worktree: после коммита и сборки `python3 scripts/install.py`. Она размещает снимок приложения в `~/.local/share/second-brain/app` и включает LaunchAgent `com.dmitry.second-brain`. Не переносит личные данные на системный диск. Технический журнал запуска без содержимого чатов хранится рядом с установленным приложением; он необходим, когда SSD не подключён.
+To install outside a temporary worktree, commit the code, build the interface, and run `python3 scripts/install.py`. It installs an application snapshot under `~/.local/share/second-brain/app` and enables the `com.dmitry.second-brain` LaunchAgent. Personal data stays in the configured store. A startup log sits next to the installed app so you can diagnose startup when the SSD is disconnected. Chat content stays out of that log.
 
-## Проверки
+## Checks
 
 ```sh
 uv run ruff check backend scripts
@@ -168,16 +167,14 @@ npm --prefix web run build
 uv run python scripts/evaluate_search.py
 ```
 
-Последняя команда использует настоящую локальную модель на восьми вымышленных сценариях. Это проверка работоспособности, а не полноценная приёмка качества на всех личных данных. Целевой бюджет: p95 до 250 мс для текстового поиска и до секунды для прогретой гибридной выдачи; холодный старт, первая загрузка и генерация ответа в этот бюджет не входят.
+The last command checks a real local model against eight fictional scenarios. It verifies basic operation. Full quality evaluation on personal data is separate. The targets are p95 under 250 ms for text search and under one second for warm hybrid search. Cold starts, the initial model download, and answer generation are measured separately.
 
-См. [архитектуру](docs/architecture.md), [эксплуатацию](docs/operations.md) и [правила агентов](AGENTS.md).
+See [architecture](docs/architecture.md), [operations](docs/operations.md), and [agent instructions](AGENTS.md).
 
+### Knowledge and tasks (0.3)
 
-### Знания и задачи (0.3)
+Cards with exact quotes and human review, portable project context, weekly task summaries, aliases, and explicit relationships. All of these work locally without a generative provider. See the [usage and project MCP guide](docs/knowledge-workspace.md) and the [plan and acceptance criteria](docs/knowledge-workspace-plan.md).
 
-Карточки с точными цитатами и проверкой человеком, переносимый контекст проекта, недельный обзор задач, алиасы и явные связи. Всё локально, без генеративного провайдера. [Как пользоваться и подключить MCP проекта](docs/knowledge-workspace.md). [План и критерии приёмки](docs/knowledge-workspace-plan.md).
+### Reproducible API checks with fictional data
 
-
-### Воспроизводимая проверка API на вымышленных данных
-
-В отдельном терминале: `uv run python scripts/serve_fixture.py --port 18765`. Затем `postman collection run "postman/collections/Memory Exploration" --env-var baseUrl=http://127.0.0.1:18765 --no-report-events`. Тестовый сервер не читает пользовательскую конфигурацию или исходные чаты; основной порт 8765 защищён от случайного запуска фикстуры. Локальный Postman run не требует облачной публикации.
+Run `uv run python scripts/serve_fixture.py --port 18765` in a separate terminal. Then run `postman collection run "postman/collections/Memory Exploration" --env-var baseUrl=http://127.0.0.1:18765 --no-report-events`. The test server uses fictional data and its own configuration. Port 8765 is reserved for the main app. The Postman collection runs locally without publishing to the cloud.
