@@ -5,6 +5,8 @@ import fcntl
 import io
 import json
 import os
+import plistlib
+import shlex
 import shutil
 import signal
 import socket
@@ -25,6 +27,13 @@ CONFIG = Path.home() / ".config/second-brain/config.json"
 
 def run(*args, **kwargs):
     return subprocess.run(list(args), check=True, capture_output=True, text=True, **kwargs)
+
+
+def needs_cache_seed(conn):
+    table = conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='embedding_cache'"
+    ).fetchone()
+    return not table or conn.execute("SELECT 1 FROM embedding_cache LIMIT 1").fetchone() is None
 
 
 def wait_listener(opened, timeout=60):
@@ -94,59 +103,102 @@ def main():
         raise SystemExit("uv is required")
     run(uv, "sync", "--frozen", "--no-dev", "--python", "3.12", cwd=version)
     original_config = CONFIG.read_bytes()
-    (version / "rollback-config.json").write_bytes(original_config)
-    (version / "rollback-config.json").chmod(0o600)
+    rollback_config = version / "rollback-config.json"
+    rollback_config.write_bytes(original_config)
+    rollback_config.chmod(0o600)
     old_target = APP.resolve()
+    rename_current = not APP.is_symlink()
+    if rename_current:
+        old_target = INSTALL / "releases" / ("previous-" + previous["commit"][:12] + "-" + version.name)
     domain = f"gui/{os.getuid()}"
     plist = Path.home() / "Library/LaunchAgents" / (LABEL + ".plist")
+    original_plist = plist.read_bytes()
+    python = version / ".venv/bin/python"
+    safety = None
     stopped = False
     switched = False
+    temporary = INSTALL / "release.json.next"
     try:
         cfg = json.loads(original_config)
         env = {key: value for key, value in os.environ.items() if key != "SECOND_BRAIN_DATA"}
         env["SECOND_BRAIN_CONFIG"] = str(CONFIG)
         run(
-            str(APP / ".venv/bin/python"),
+            str(python),
             "-c",
-            "from second_brain.settings import Settings; Settings.load().check_storage()",
+            (
+                "from second_brain.settings import Settings; from second_brain.store import catalog_version;"
+                "import sqlite3; s=Settings.load(); s.check_storage();"
+                "catalog_version(sqlite3.connect(s.db_path.as_uri()+'?mode=ro', uri=True))"
+            ),
             env=env,
         )
         data = Path(cfg["data_dir"])
+        safety = data / "snapshots" / ("pre-update-" + version.name + ".db")
+        # Reserve the final receipt before taking the running service offline.
+        release = {
+            "commit": head,
+            "app": str(APP),
+            "release": str(version),
+            "previous": str(old_target),
+            "catalog_snapshot": str(safety),
+        }
+        temporary.write_text(json.dumps(release, indent=2))
         # Wait for restic/import subprocesses to finish before stopping their owner.
         with quiescent_writer(data / "operations/writer.lock"):
             run("launchctl", "bootout", domain + "/" + LABEL)
             stopped = True
             wait_listener(False)
-        safety = data / "snapshots" / ("pre-update-" + head[:12] + ".db")
         safety.parent.mkdir(exist_ok=True)
         with sqlite3.connect((data / "catalog/brain.db").as_uri() + "?mode=ro", uri=True) as source:
+            seed_required = needs_cache_seed(source)
             with sqlite3.connect(safety) as target:
                 source.backup(target)
-        if not APP.is_symlink():
-            old_target = (
-                INSTALL / "releases" / ("previous-" + previous["commit"][:12] + "-" + str(int(time.time())))
-            )
+        if rename_current:
             APP.rename(old_target)
         link = INSTALL / "app.next"
         link.unlink(missing_ok=True)
         link.symlink_to(version, target_is_directory=True)
         link.replace(APP)
         switched = True
-        seed = run(str(version / ".venv/bin/second-brain"), "seed-cache")
-        (version / "cache-seed.json").write_text(seed.stdout)
+        if seed_required:
+            seed = run(str(version / ".venv/bin/second-brain"), "seed-cache", env=env)
+            (version / "cache-seed.json").write_text(seed.stdout)
+        else:
+            (version / "cache-seed.json").write_text(json.dumps({"skipped": "existing_cache"}))
+        launch_config = plistlib.loads(original_plist)
+        log = INSTALL / "logs/launcher.log"
+        log.touch(mode=0o600, exist_ok=True)
+        log.chmod(0o600)
+        launch_config.update(StandardOutPath=str(log), StandardErrorPath=str(log))
+        plist.write_bytes(plistlib.dumps(launch_config))
         run("launchctl", "bootstrap", domain, str(plist))
         wait_listener(True)
-        with urllib.request.urlopen("http://127.0.0.1:8765/api/status", timeout=15) as response:
+        with urllib.request.urlopen("http://127.0.0.1:8765/api/storage", timeout=15) as response:
             status = json.load(response)
-        if not status.get("storage", {}).get("connected"):
+        if not status.get("connected") or status.get("path") != str(data):
             raise RuntimeError("storage_not_ready")
-        release = {"commit": head, "app": str(APP), "release": str(version), "previous": str(old_target)}
-        temporary = INSTALL / "release.json.next"
-        temporary.write_text(json.dumps(release, indent=2))
         temporary.replace(INSTALL / "release.json")
         print(
             json.dumps(
-                {"updated": True, "commit": head, "records": status["records"], "rollback": str(old_target)},
+                {
+                    "updated": True,
+                    "commit": head,
+                    "rollback": str(old_target),
+                    "catalog_snapshot": str(safety),
+                    "restore_instructions": "docs/operations.md",
+                    "snapshot_check": shlex.join(
+                        [str(APP / ".venv/bin/second-brain"), "catalog-restore", "--snapshot", str(safety)]
+                    ),
+                    "restore_after_stop": shlex.join(
+                        [
+                            str(APP / ".venv/bin/second-brain"),
+                            "catalog-restore",
+                            "--snapshot",
+                            str(safety),
+                            "--apply-restore",
+                        ]
+                    ),
+                },
                 indent=2,
             )
         )
@@ -160,11 +212,34 @@ def main():
             link.replace(APP)
         elif not APP.exists() and old_target.exists():
             APP.symlink_to(old_target, target_is_directory=True)
-        CONFIG.write_bytes(original_config)
-        CONFIG.chmod(0o600)
+        if switched:
+            rollback_config.replace(CONFIG)
         if stopped:
+            plist.write_bytes(original_plist)
             subprocess.run(["launchctl", "bootstrap", domain, str(plist)], capture_output=True)
+        if safety is not None and safety.is_file():
+            print("Страховой снимок SQLite:", safety, flush=True)
+            print(
+                "Проверка:",
+                shlex.join(["sqlite3", "-readonly", str(safety), "PRAGMA integrity_check;"]),
+                flush=True,
+            )
+            print(
+                "Восстановление после остановки службы:",
+                shlex.join(
+                    [
+                        str(version / ".venv/bin/second-brain"),
+                        "catalog-restore",
+                        "--snapshot",
+                        str(safety),
+                        "--apply-restore",
+                    ]
+                ),
+                flush=True,
+            )
         raise
+    finally:
+        temporary.unlink(missing_ok=True)
 
 
 if __name__ == "__main__":

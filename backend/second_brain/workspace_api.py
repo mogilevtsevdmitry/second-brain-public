@@ -1,12 +1,14 @@
 """Workspace API; the service remains the only writer."""
 
-from typing import Literal
+from time import perf_counter
+from typing import Annotated, Literal
 
 from fastapi import HTTPException, Query
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from . import workspace as ws
+from .metrics import search_event
 
 
 class Input(BaseModel):
@@ -15,6 +17,16 @@ class Input(BaseModel):
 
 class Extract(Input):
     limit: int = Field(default=8, ge=1, le=100)
+
+
+class MemorySearch(Input):
+    project: str = Field(min_length=1, max_length=200)
+    question: str = Field(min_length=1, max_length=500)
+    mode: Literal["hybrid", "lexical"] = "hybrid"
+    limit: int = Field(default=10, ge=1, le=30)
+    exclude_ids: list[Annotated[str, Field(pattern=r"^[a-f0-9]{24}$")]] = Field(
+        default_factory=list, max_length=200
+    )
 
 
 class Card(Input):
@@ -92,6 +104,26 @@ def register(app, service):
     @app.get("/api/workspace/projects")
     def projects():
         return ws.projects(settings)
+
+    @app.post("/api/workspace/search-memory")
+    def search_memory(body: MemorySearch):
+        if not body.project.strip() or not body.question.strip():
+            raise HTTPException(422, "Проверьте проект и поисковый запрос")
+        start = perf_counter()
+        result = None
+        try:
+            result = ws.memory_search(settings, service.search, **body.model_dump())
+            return result
+        finally:
+            search_event(
+                settings,
+                "api-memory",
+                body.mode,
+                start,
+                success=result is not None,
+                found=(result or {}).get("found", 0),
+                shown=len((result or {}).get("results", [])),
+            )
 
     @app.get("/api/workspace/cards/{card_id}")
     def card(card_id: str):

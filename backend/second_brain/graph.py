@@ -91,6 +91,8 @@ def explore(
     similarity=False,
     min_similarity=0.85,
     record_id="",
+    *,
+    preview=False,
 ):
     filters, params = [], []
     info = {
@@ -116,19 +118,29 @@ def explore(
             filters.append("(title LIKE ? ESCAPE '\\' OR project LIKE ? ESCAPE '\\')")
             params.extend(["%" + escaped + "%"] * 2)
         where = " WHERE " + " AND ".join(filters) if filters else ""
-        total = conn.execute("SELECT COUNT(*) FROM records" + where, params).fetchone()[0]
+        total = 0 if preview else conn.execute("SELECT COUNT(*) FROM records" + where, params).fetchone()[0]
         canonical = {
             r["alias"]: r["name"]
             for r in conn.execute(
                 "SELECT a.alias,p.name FROM memory_aliases a JOIN memory_projects p ON p.id=a.project_id"
             )
         }
-        rows = conn.execute(
-            "SELECT id,title,source,project FROM records"
-            + where
-            + " ORDER BY updated_at DESC,id LIMIT ? OFFSET ?",
-            [*params, limit, offset],
-        ).fetchall()
+        if preview:
+            rows = conn.execute(
+                "SELECT id,title,source,project FROM records ORDER BY rowid DESC LIMIT 24"
+            ).fetchall()
+        else:
+            records = "records" if filters else "records INDEXED BY records_retrieval_metadata"
+            # Select the page from metadata before fetching titles from the table.
+            rows = conn.execute(
+                f"""WITH page AS MATERIALIZED (
+                    SELECT id,updated_at FROM {records}{where}
+                    ORDER BY updated_at DESC,id LIMIT ? OFFSET ?
+                )
+                SELECT r.id,r.title,r.source,r.project FROM page p
+                JOIN records r ON r.id=p.id ORDER BY p.updated_at DESC,p.id""",
+                [*params, limit, offset],
+            ).fetchall()
         vectors = {}
         if record_id:
             scoped = [r[0] for r in conn.execute("SELECT id FROM records" + where, params)]
@@ -192,6 +204,8 @@ def explore(
         )
         groups[project_label].append(dict(row))
     nodes.extend(hubs.values())
+    if preview:
+        return {"preview": True, "nodes": nodes, "links": links, "shown_records": len(rows)}
     card_nodes, card_links = graph_data(settings, {r["id"] for r in rows})
     nodes.extend(card_nodes)
     links.extend(card_links)

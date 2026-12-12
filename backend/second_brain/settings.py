@@ -95,6 +95,9 @@ class Settings:
         if isinstance(values.get("interval"), int) and 30 <= values["interval"] <= 3600:
             self.interval = values["interval"]
 
+    def storage_status(self):
+        return {"connected": True, "path": str(self.data_dir), "managed_volume": self.volume is not None}
+
     @property
     def db_path(self):
         return self.data_dir / "catalog/brain.db"

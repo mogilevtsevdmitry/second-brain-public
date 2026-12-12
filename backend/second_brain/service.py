@@ -321,11 +321,11 @@ class Service:
 
     def status(self):
         with connection(self.settings) as conn:
-            records = conn.execute("SELECT count(*) FROM records").fetchone()[0]
-            chunks = conn.execute("SELECT count(*) FROM chunks").fetchone()[0]
-            indexed = conn.execute(
-                "SELECT count(*) FROM chunks WHERE embedding_key=?", (self.search.embedder.key,)
-            ).fetchone()[0]
+            chunks, indexed = conn.execute(
+                """SELECT count(*), count(*) FILTER (WHERE embedding_key=?)
+                FROM chunks INDEXED BY chunks_embedding""",
+                (self.search.embedder.key,),
+            ).fetchone()
             sources = [
                 dict(r)
                 for r in conn.execute("""SELECT source,count(*) AS records,
@@ -333,13 +333,16 @@ class Service:
             ]
             projects = [
                 dict(r)
-                for r in conn.execute("""SELECT COALESCE(p.name,r.project) AS project,count(*) AS records FROM records r
+                for r in conn.execute("""WITH counts AS (
+                  SELECT project, count(*) AS records FROM records WHERE project!='' GROUP BY project
+                )
+                SELECT COALESCE(p.name,r.project) AS project,sum(r.records) AS records FROM counts r
                 LEFT JOIN memory_aliases a ON a.alias=r.project COLLATE NOCASE
                 LEFT JOIN memory_projects p ON p.id=a.project_id
-                WHERE r.project!='' GROUP BY COALESCE(p.name,r.project) ORDER BY records DESC""")
+                GROUP BY COALESCE(p.name,r.project) ORDER BY records DESC""")
             ]
             result = {
-                "records": records,
+                "records": sum(source["records"] for source in sources),
                 "chunks": chunks,
                 "indexed": indexed,
                 "sources": sources,
@@ -349,11 +352,7 @@ class Service:
                 "job": self.job or get_state(conn, "last_job"),
                 "model": self.settings.model,
                 "model_ready": self.search.embedder.ready,
-                "storage": {
-                    "connected": True,
-                    "path": str(self.settings.data_dir),
-                    "managed_volume": self.settings.volume is not None,
-                },
+                "storage": self.settings.storage_status(),
                 "github_repo": self.settings.github_repo,
                 "auto_push": self.settings.auto_push,
                 "interval": self.settings.interval,

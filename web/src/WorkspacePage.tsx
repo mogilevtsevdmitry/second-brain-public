@@ -480,6 +480,7 @@ export default function WorkspacePage({
                 onChange={(e) => setFilter(e.target.value)}
               >
                 <option value="">Все статусы</option>
+                <option value="review_due">Пора перепроверить</option>
                 {Object.entries(states).map(([id, text]) => (
                   <option key={id} value={id}>
                     {text}

@@ -36,8 +36,9 @@ def token_windows(tokenizer, text, size=480):
 class Embeddings:
     """Local ONNX embeddings; text is never sent to an external provider."""
 
-    def __init__(self, settings):
+    def __init__(self, settings, *, offline=False):
         self.settings = settings
+        self.offline = offline
         self._model = None
         self._tokenizer = None
         self.lock = threading.Lock()
@@ -64,6 +65,8 @@ class Embeddings:
                     ]
                     if all((directory / name).is_file() for name in required):
                         model_path = str(directory)  # Fully offline warm/cold starts after first download.
+                    elif self.offline:
+                        raise RuntimeError("restored_embedding_model_incomplete")
                     else:
                         model_path = snapshot_download(
                             "Xenova/multilingual-e5-small",
@@ -88,6 +91,7 @@ class Embeddings:
                     threads=4,
                     cache_dir=str(self.settings.data_dir / "models"),
                     specific_model_path=model_path,
+                    local_files_only=self.offline,
                 )
                 from tokenizers import Tokenizer
 
@@ -299,7 +303,7 @@ class Search:
                     )
         return {"indexed": done, "metadata_updated": metadata_updated, "model": self.settings.model}
 
-    def search(self, query, source="", project="", mode="hybrid", limit=30, rerank=False):
+    def search(self, query, source="", project="", mode="hybrid", limit=30, rerank=False, *, exclude_ids=()):
         start = time.perf_counter()
         terms = [t for t in dict.fromkeys(re.findall(r"[\w-]+", query.lower())) if t not in STOP_WORDS]
         # Quoted FTS tokens prevent operators supplied by a user from becoming SQL/FTS syntax.
@@ -308,6 +312,9 @@ class Search:
         if source:
             where += " AND r.source=?"
             params.append(source)
+        if exclude_ids:
+            where += " AND r.id NOT IN (" + ",".join("?" for _ in exclude_ids) + ")"
+            params.extend(exclude_ids)
         project_aliases = []
         if project:
             from .workspace import project_names
@@ -353,6 +360,12 @@ class Search:
                                 )
                                 + ")"
                             )
+                        if exclude_ids:
+                            filters.append(
+                                "record_id NOT IN ("
+                                + ",".join("'" + value.replace("'", "''") + "'" for value in exclude_ids)
+                                + ")"
+                            )
                         if filters:
                             with connection(self.settings) as conn:
                                 pending = conn.execute(
@@ -395,6 +408,7 @@ class Search:
         if not scores:
             return {
                 "results": [],
+                "found_records": 0,
                 "elapsed_ms": round((time.perf_counter() - start) * 1000, 1),
                 "semantic_status": semantic_status,
                 "reranker_status": "not_applicable" if rerank else "not_requested",
@@ -474,6 +488,7 @@ class Search:
                 break
         return {
             "results": results,
+            "found_records": len({row["record_id"] for row in records}),
             "elapsed_ms": round((time.perf_counter() - start) * 1000, 1),
             "semantic_status": semantic_status,
             "reranker_status": reranker_status,

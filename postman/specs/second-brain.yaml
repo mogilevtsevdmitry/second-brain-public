@@ -47,6 +47,55 @@ paths:
           minimum: 1
           maximum: 10000
           default: 3000
+  /api/graph/preview:
+    get:
+      operationId: getGraphPreview
+      summary: Recently added conversations with their project and source links
+      responses:
+        '200':
+          description: A preview of up to 24 conversations, with no total count or card edges
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [preview, nodes, links, shown_records]
+                properties:
+                  preview:
+                    type: boolean
+                    enum: [true]
+                  nodes:
+                    type: array
+                    items:
+                      type: object
+                  links:
+                    type: array
+                    items:
+                      type: object
+                  shown_records:
+                    type: integer
+                    minimum: 0
+                    maximum: 24
+  /api/storage:
+    get:
+      operationId: getStorage
+      summary: Check the configured storage without scanning the catalog
+      responses:
+        '200':
+          description: The configured store passed its mount and identity checks
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [connected, path, managed_volume]
+                properties:
+                  connected:
+                    type: boolean
+                  path:
+                    type: string
+                  managed_volume:
+                    type: boolean
+        '503':
+          description: The configured storage is unavailable or its identity has changed
   /api/status:
     get:
       operationId: getStatus
@@ -261,6 +310,35 @@ paths:
             application/json:
               schema:
                 type: object
+  /api/workspace/search-memory:
+    post:
+      operationId: searchProjectMemory
+      summary: Search within a project with exact evidence and current card status
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [project, question]
+              properties:
+                project: {type: string, minLength: 1, maxLength: 200}
+                question: {type: string, minLength: 1, maxLength: 500}
+                mode: {type: string, enum: [hybrid, lexical], default: hybrid}
+                limit: {type: integer, minimum: 1, maximum: 30, default: 10}
+                exclude_ids:
+                  type: array
+                  maxItems: 200
+                  items: {type: string, pattern: '^[a-f0-9]{24}$'}
+      responses:
+        '200':
+          description: Scoped results with evidence coordinates, current card statuses and search timing
+        '403':
+          description: Local client header missing
+        '422':
+          description: Invalid search options
+        '503':
+          description: Storage unavailable
   /api/backups:
     get:
       operationId: getBackups
@@ -270,7 +348,7 @@ paths:
           description: Current state. Failed attempts retain the previous snapshot
             receipt. destination_low_space means a new backup was not started to preserve
             free disk space. Cloud client confirmation refreshes asynchronously for
-            the current snapshot; it is not reused from a previous snapshot.
+            the current snapshot. Local catalog and functional-search verification have separate states.
           content:
             application/json:
               schema:

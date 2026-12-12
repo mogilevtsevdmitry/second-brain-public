@@ -1,0 +1,17 @@
+$kind: http-request
+url: '{{baseUrl}}/api/storage'
+method: GET
+headers:
+  Accept: application/json
+order: 1500
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: |
+    pm.test("HTTP 200", () => pm.response.to.have.status(200));
+    pm.test("Storage passed its checks", () => {
+      const state = pm.response.json();
+      pm.expect(state.connected).to.equal(true);
+      pm.expect(state.path).to.be.a("string");
+      pm.expect(state.managed_volume).to.be.a("boolean");
+    });

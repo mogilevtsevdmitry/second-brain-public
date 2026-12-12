@@ -283,7 +283,8 @@ type Backup = {
   snapshot?: string;
   verified_remote: boolean;
   client_upload_confirmed?: boolean;
-  restore?: { verified_restore: boolean; at: string };
+  restore?: { verified_restore: boolean; verified_catalog?: boolean; snapshot?: string; at: string };
+  restore_error?: { remote: boolean };
   error_code?: string;
 };
 export function FullBackups({
@@ -345,20 +346,26 @@ export function FullBackups({
             </p>
             <dl>
               <dt>Последний снимок</dt>
-              <dd>{dateTime(target.at)}</dd>
+              <dd>{target.snapshot ? dateTime(target.at) : "Ещё нет"}</dd>
               <dt>Облачная загрузка</dt>
               <dd>
-                {target.verified_remote
-                  ? "Подтверждена"
+                {target.restore_error?.remote
+                  ? "Проверка из облака не завершилась"
+                  : target.verified_remote
+                  ? "Проверена независимо"
                   : target.client_upload_confirmed
                     ? "Подтверждена клиентом"
                     : "Ожидает подтверждения"}
               </dd>
               <dt>Восстановление</dt>
               <dd>
-                {target.restore?.verified_restore
-                  ? "Проверено"
-                  : "Ещё не проверено"}
+                {target.restore_error && !target.restore_error.remote
+                  ? "Последняя проверка не завершилась"
+                  : target.snapshot && target.restore?.snapshot === target.snapshot && target.restore?.verified_catalog
+                  ? target.restore.verified_restore
+                    ? "Каталог и смысловой поиск проверены"
+                    : "Каталог проверен, смысловой поиск ещё не готов"
+                  : "Требуется проверка"}
               </dd>
               {target.snapshot && (
                 <>

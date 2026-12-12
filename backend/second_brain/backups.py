@@ -8,19 +8,28 @@ import sqlite3
 import subprocess
 import threading
 import time
+from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
+from tempfile import TemporaryDirectory
+from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
-from .credentials import secret_file
-from .store import connection, get_state, now, put_state
+from .credentials import load_secret, secret_file
+from .retrieval import MODEL_REVISION, Embeddings, Search
+from .store import catalog_version, connection, get_state, now, put_state
+from .workspace import EXTRACTOR
 
 _cloud_probes = {}
 _cloud_probe_lock = threading.Lock()
 
 
 def mirror_tree(source, destination, hardlink=False):
+    if source.is_symlink() or destination.is_symlink():
+        raise RuntimeError("snapshot_directory_is_symlink")
     destination.mkdir(parents=True, exist_ok=True)
+    entries = {}
+    directories = set()
     for item in source.rglob("*"):
         relative = item.relative_to(source)
         if item.is_symlink() or any(
@@ -29,6 +38,18 @@ def mirror_tree(source, destination, hardlink=False):
             continue
         if not item.is_file() or item.name.endswith((".tmp", ".lock", ".upload", ".incomplete")):
             continue
+        entries[relative] = item
+        directories.update(relative.parents)
+    for existing in sorted(destination.rglob("*"), reverse=True):
+        relative = existing.relative_to(destination)
+        if existing.is_symlink():
+            existing.unlink()
+        elif existing.is_dir():
+            if relative not in directories:
+                existing.rmdir()
+        elif relative not in entries:
+            existing.unlink()
+    for relative, item in entries.items():
         target = destination / relative
         target.parent.mkdir(parents=True, exist_ok=True)
         if target.exists():
@@ -49,24 +70,37 @@ def mirror_tree(source, destination, hardlink=False):
 def prepare_snapshot(settings):
     settings.check_storage()
     stage = settings.data_dir / "snapshots/prepared-full-backup"
+    if stage.is_symlink() or not stage.resolve().is_relative_to(settings.data_dir.resolve()):
+        raise RuntimeError("unsafe_snapshot_stage")
     stage.mkdir(parents=True, exist_ok=True)
     for name in ("archive", "objects", "knowledge", "inbox", "models", "indexes"):
-        source = settings.data_dir / name
-        if source.exists():
-            mirror_tree(source, stage / name, hardlink=name in ("archive", "objects", "models"))
+        mirror_tree(settings.data_dir / name, stage / name, hardlink=name in ("archive", "objects", "models"))
     catalog = stage / "catalog"
+    if catalog.is_symlink():
+        raise RuntimeError("unsafe_snapshot_catalog")
     catalog.mkdir(exist_ok=True)
     temporary = catalog / "brain.preparing.db"
     temporary.unlink(missing_ok=True)
+    embedder = Embeddings(settings)
     with connection(settings) as source:
         with sqlite3.connect(temporary) as target:
             source.backup(target)
-        count = source.execute("SELECT count(*) FROM records").fetchone()[0]
+            count = target.execute("SELECT count(*) FROM records").fetchone()[0]
+            schema = catalog_version(target)
+            chunks = target.execute("SELECT count(*) FROM chunks").fetchone()[0]
+            indexed = indexed_count(target, embedder.key)
     temporary.replace(catalog / "brain.db")
     manifest = {
-        "version": 1,
+        "version": 2,
         "prepared_at": now(),
         "records": count,
+        "schema_version": schema,
+        "extractor_version": EXTRACTOR,
+        "model": settings.model,
+        "model_revision": MODEL_REVISION,
+        "embedding_key": embedder.key,
+        "chunks": chunks,
+        "indexed": indexed,
         "source": "SecondBrain",
         "restore": "Canonical files and SQLite; credentials and encryption keys are held separately.",
     }
@@ -118,11 +152,14 @@ def cached_cloud_status(repo, snapshot):
         for old in list(_cloud_probes):
             if old[0] == key[0] and old != key:
                 del _cloud_probes[old]
-        cached = _cloud_probes.setdefault(key, {
-            "checked": -1000,
-            "result": {"client_upload_confirmed": False},
-            "running": False,
-        })
+        cached = _cloud_probes.setdefault(
+            key,
+            {
+                "checked": -1000,
+                "result": {"client_upload_confirmed": False},
+                "running": False,
+            },
+        )
         result = dict(cached["result"])
         if cached["running"] or time.monotonic() - cached["checked"] < 60:
             return result
@@ -150,11 +187,15 @@ def password_file(reference):
     return path
 
 
-def restic(settings, repo, password, *arguments, cwd=None):
+def restic(settings, repo, password, *arguments, cwd=None, remote_credentials=None):
     executable = shutil.which("restic")
     if not executable:
         raise RuntimeError("restic_not_installed")
     env = {k: v for k, v in os.environ.items() if not k.startswith("RESTIC_")}
+    if remote_credentials:
+        credentials = load_secret(remote_credentials)
+        env["RESTIC_REST_USERNAME"] = credentials["username"]
+        env["RESTIC_REST_PASSWORD"] = credentials["password"]
     result = subprocess.run(
         [
             executable,
@@ -188,7 +229,7 @@ def backup_due_targets(settings, current=None):
         for name in settings.backup_targets:
             state = get_state(conn, "backup:" + name, {})
             try:
-                saved = datetime.fromisoformat(state.get("at", ""))
+                saved = datetime.fromisoformat(state.get("completed_at", state.get("at", "")))
                 ready = bool(state.get("snapshot")) and saved.tzinfo is not None and saved >= midnight
             except (ValueError, TypeError):
                 ready = False
@@ -200,7 +241,8 @@ def backup_due_targets(settings, current=None):
 def create_backups(settings, progress=lambda **kw: None, *, scheduled=False):
     targets = (
         {name: settings.backup_targets[name] for name in backup_due_targets(settings)}
-        if scheduled else settings.backup_targets
+        if scheduled
+        else settings.backup_targets
     )
     if not targets:
         return {"targets": [], "configured": bool(settings.backup_targets)}
@@ -213,7 +255,7 @@ def create_backups(settings, progress=lambda **kw: None, *, scheduled=False):
             previous = get_state(conn, "backup:" + name, {})
         state = {
             "target": name,
-            "at": now(),
+            "started_at": now(),
             "verified_remote": False,
             "delivery": "sync_folder",
             "records": manifest["records"],
@@ -252,8 +294,11 @@ def create_backups(settings, progress=lambda **kw: None, *, scheduled=False):
             )
             if not summary.get("snapshot_id"):
                 raise RuntimeError("snapshot_not_confirmed")
+            completed = now()
             state.update(
                 status="prepared",
+                at=completed,
+                completed_at=completed,
                 snapshot=summary["snapshot_id"],
                 files=summary.get("total_files_processed"),
                 bytes_added=summary.get("data_added", 0),
@@ -261,6 +306,8 @@ def create_backups(settings, progress=lambda **kw: None, *, scheduled=False):
             )
             state["cloud_client"] = {"client_upload_confirmed": False}
             state["client_upload_confirmed"] = False
+            if previous.get("last_verified_restore"):
+                state["last_verified_restore"] = previous["last_verified_restore"]
         except (RuntimeError, OSError, subprocess.SubprocessError) as exc:
             # An unsuccessful attempt is not a replacement for a known-good snapshot.
             state = {
@@ -300,43 +347,226 @@ def backup_status(settings):
     return {"targets": states, "configured": bool(states)}
 
 
-def restore_probe(settings, target):
+READY = """FROM chunks c WHERE c.embedding_key=? AND NOT EXISTS (
+    SELECT 1 FROM vector_metadata_updates p WHERE p.chunk_id=c.id AND p.embedding_key=c.embedding_key
+)"""
+
+
+def indexed_count(conn, key):
+    return conn.execute("SELECT count(*) " + READY, (key,)).fetchone()[0]
+
+
+def verify_restored_snapshot(root, manifest, settings):
+    db = root / "catalog/brain.db"
+    if not db.is_file():
+        raise RuntimeError("restore_catalog_missing")
+    restored = replace(settings, data_dir=root, volume=None, volume_uuid=None)
+    model = manifest.get("model")
+    if not model and (root / "configuration.json").is_file():
+        model = json.loads((root / "configuration.json").read_text()).get("model")
+    if model:
+        restored.model = model
+    embedder = Embeddings(restored, offline=True)
+    with sqlite3.connect(db.as_uri() + "?mode=ro", uri=True) as conn:
+        version = catalog_version(conn)
+        integrity = conn.execute("PRAGMA integrity_check").fetchone()[0]
+        count = conn.execute("SELECT count(*) FROM records").fetchone()[0]
+        chunks = conn.execute("SELECT count(*) FROM chunks").fetchone()[0]
+        if integrity != "ok" or count != manifest["records"]:
+            raise RuntimeError("restore_verification_failed")
+        for field, expected in (
+            ("schema_version", version),
+            ("chunks", chunks),
+            ("model_revision", MODEL_REVISION),
+            ("embedding_key", embedder.key),
+        ):
+            if field in manifest and manifest[field] != expected:
+                raise RuntimeError("restore_manifest_mismatch:" + field)
+        expected = {
+            chunk: (record, revision)
+            for chunk, record, revision in conn.execute(
+                "SELECT c.id,c.record_id,c.revision " + READY, (embedder.key,)
+            )
+        }
+        first = conn.execute("SELECT c.text " + READY + " LIMIT 1", (embedder.key,)).fetchone()
+    result = {
+        "records": count,
+        "chunks": chunks,
+        "indexed": len(expected),
+        "sqlite_integrity": "ok",
+        "verified_catalog": True,
+        "verified_restore": False,
+        "search_check": "index_not_ready",
+    }
+    if manifest.get("indexed", len(expected)) != len(expected):
+        raise RuntimeError("restore_index_count_mismatch")
+    if not expected:
+        return result
+    if not (root / "indexes/vectors").is_dir():
+        raise RuntimeError("restore_vector_index_missing")
+    search = Search(restored, embedder)
+    table = search.vectors().open_table(search.table_name)
+    actual = {}
+    for batch in table.to_arrow().select(["id", "record_id", "revision"]).to_batches():
+        for row in batch.to_pylist():
+            if row["id"] in expected:
+                if row["id"] in actual:
+                    raise RuntimeError("restore_duplicate_vector")
+                actual[row["id"]] = (row["record_id"], row["revision"])
+    if actual != expected:
+        raise RuntimeError("restore_vector_metadata_mismatch")
+    vector = embedder.query(first[0][:500])
+    hits = table.search(vector).limit(5).to_list()
+    if not any(row["id"] in expected for row in hits):
+        raise RuntimeError("restore_semantic_probe_failed")
+    return {**result, "verified_restore": True, "search_check": "passed"}
+
+
+def restore_probe(settings, target, *, remote=False, keep=False):
     cfg = settings.backup_targets[target]
     with connection(settings) as conn:
         state = get_state(conn, "backup:" + target, {})
     snapshot = state.get("snapshot")
     if not snapshot:
         raise RuntimeError("snapshot_missing")
-    destination = settings.data_dir / "snapshots" / ("restore-" + target + "-" + snapshot[:12])
-    destination.mkdir(parents=True, exist_ok=True)
-    restic(
-        settings,
-        Path(cfg["directory"]).expanduser(),
-        secret_file(cfg["password_ref"]),
-        "restore",
-        snapshot,
-        "--target",
-        str(destination),
-        "--verify",
-    )
-    manifest_path = next(destination.rglob("snapshot.json"))
-    manifest = json.loads(manifest_path.read_text())
-    db = manifest_path.parent / "catalog/brain.db"
-    with sqlite3.connect(db) as conn:
-        integrity = conn.execute("PRAGMA integrity_check").fetchone()[0]
-        count = conn.execute("SELECT count(*) FROM records").fetchone()[0]
-    if integrity != "ok" or count != manifest["records"]:
-        raise RuntimeError("restore_verification_failed")
+    repo = Path(cfg["directory"]).expanduser()
+    if remote:
+        repo = cfg.get("remote_repository", "")
+        url = urlsplit(repo.removeprefix("rest:"))
+        if not (
+            repo.startswith("rest:https://")
+            and url.hostname
+            and url.username is None
+            and not url.query
+            and not url.fragment
+        ):
+            raise RuntimeError("verified_remote_repository_not_configured")
+    snapshots = settings.data_dir / "snapshots"
+    snapshots.mkdir(exist_ok=True)
+    if snapshots.is_symlink():
+        raise RuntimeError("unsafe_restore_directory")
+    try:
+        with TemporaryDirectory(dir=snapshots, prefix="restore-", delete=not keep) as name:
+            destination = Path(name)
+            restic(
+                settings,
+                repo,
+                secret_file(cfg["password_ref"]),
+                "restore",
+                snapshot,
+                "--target",
+                str(destination),
+                "--verify",
+                **(
+                    {"remote_credentials": cfg["remote_credentials_ref"]}
+                    if remote and cfg.get("remote_credentials_ref")
+                    else {}
+                ),
+            )
+            manifests = [
+                p for p in destination.rglob("snapshot.json") if (p.parent / "catalog/brain.db").is_file()
+            ]
+            if len(manifests) != 1:
+                raise RuntimeError("restore_manifest_missing_or_ambiguous")
+            with manifests[0].open() as source:
+                manifest = json.load(source)
+            verification = verify_restored_snapshot(manifests[0].parent, manifest, settings)
+    except Exception as error:
+        state["restore_error"] = {
+            "at": now(),
+            "snapshot": snapshot,
+            "remote": remote,
+            "code": type(error).__name__,
+        }
+        with connection(settings) as conn:
+            put_state(conn, "backup:" + target, state)
+        raise
     receipt = {
         "at": now(),
         "snapshot": snapshot,
-        "records": count,
-        "sqlite_integrity": "ok",
-        "verified_remote": False,
-        "verified_restore": True,
-        "path": str(destination),
+        **verification,
+        "verified_remote": remote,
+        "path": str(destination) if keep else None,
     }
     with connection(settings) as conn:
-        state.update(restore=receipt)
+        state.update(restore=receipt, verified_remote=state.get("verified_remote", False) or remote)
+        state.pop("restore_error", None)
+        if receipt["verified_restore"]:
+            state["last_verified_restore"] = {
+                "snapshot": snapshot,
+                "at": receipt["at"],
+                "verified_restore": True,
+            }
         put_state(conn, "backup:" + target, state)
     return receipt
+
+
+def retention(settings, target, *, apply=False):
+    cfg = settings.backup_targets[target]
+    root = Path(cfg["sync_root"]).expanduser().resolve()
+    repo = Path(cfg["directory"]).expanduser().resolve()
+    if not repo.is_relative_to(root) or repo.is_relative_to(settings.data_dir.resolve()):
+        raise RuntimeError("unsafe_retention_target")
+    if not (repo / "config").is_file():
+        raise RuntimeError("backup_repository_missing")
+    rules = (
+        "--tag",
+        "second-brain",
+        "--host",
+        "second-brain",
+        "--keep-daily",
+        "14",
+        "--keep-weekly",
+        "8",
+        "--keep-monthly",
+        "12",
+    )
+    password = secret_file(cfg["password_ref"])
+    plan = json.loads(restic(settings, repo, password, "forget", *rules, "--dry-run", "--json"))
+    if apply:
+        with connection(settings) as conn:
+            state = get_state(conn, "backup:" + target, {})
+        receipt = state.get("restore") or {}
+        if (
+            not receipt.get("verified_restore")
+            or receipt.get("verified_remote")
+            or receipt.get("snapshot") != state.get("snapshot")
+            or state.get("restore_error")
+        ):
+            raise RuntimeError("retention_requires_verified_latest_snapshot")
+        if any(item.get("id") == state["snapshot"] for group in plan or [] for item in group["remove"] or []):
+            raise RuntimeError("retention_would_remove_latest_snapshot")
+        restic(settings, repo, password, "forget", *rules, "--prune")
+    return {"target": target, "applied": apply, "plan": plan}
+
+
+def restore_catalog(settings, snapshot, *, apply=False):
+    settings.check_storage()
+    snapshot = Path(snapshot).expanduser().resolve(strict=True)
+    if snapshot.parent != settings.data_dir.resolve() / "snapshots" or not snapshot.name.startswith(
+        "pre-update-"
+    ):
+        raise RuntimeError("expected_pre_update_catalog_snapshot")
+    with sqlite3.connect(snapshot.as_uri() + "?mode=ro", uri=True) as source:
+        schema = catalog_version(source)
+        if source.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
+            raise RuntimeError("catalog_snapshot_invalid")
+        if not apply:
+            return {"valid": True, "applied": False, "schema": schema}
+        if shutil.which("launchctl"):
+            service = subprocess.run(
+                ["launchctl", "print", f"gui/{os.getuid()}/com.dmitry.second-brain"],
+                capture_output=True,
+                timeout=10,
+            )
+            if service.returncode == 0:
+                raise RuntimeError("stop_second_brain_launch_agent_before_restore")
+        rollback = snapshot.with_name("before-manual-restore-" + secrets.token_hex(8) + ".db")
+        with sqlite3.connect(settings.db_path) as live:
+            with sqlite3.connect(rollback) as saved:
+                live.backup(saved)
+            source.backup(live)
+    with connection(settings) as live:
+        # A newer vector index may no longer cover the older catalog revision.
+        live.execute("UPDATE chunks SET embedding_key=NULL")
+    return {"valid": True, "applied": True, "previous_catalog": str(rollback), "reindex_required": True}
