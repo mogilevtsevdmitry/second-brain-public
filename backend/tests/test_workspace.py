@@ -375,6 +375,7 @@ def test_encrypted_restore_preserves_knowledge_reviews_and_aliases(settings, tmp
             "sync_root": str(cloud),
             "directory": str(cloud / "encrypted"),
             "password_ref": str(tmp_path / ".secrets/backup.key"),
+            "minimum_free_bytes": 0,
         }
     }
     seed(settings)
@@ -382,8 +383,8 @@ def test_encrypted_restore_preserves_knowledge_reviews_and_aliases(settings, tmp
     card = confirm(settings, cards(settings)[0])
     ws.add_alias(settings, card["project_id"], "Alternate Atlas")
     backups.create_backups(settings)
-    restored = backups.restore_probe(settings, "icloud")
-    assert restored["verified_restore"] and not restored["verified_remote"]
+    restored = backups.restore_probe(settings, "icloud", keep=True)
+    assert restored["verified_catalog"] and not restored["verified_remote"]
     db = next(Path(restored["path"]).rglob("brain.db"))
     with sqlite3.connect(db) as conn:
         assert conn.execute("SELECT status FROM memory_cards").fetchone()[0] == "confirmed"

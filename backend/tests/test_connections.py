@@ -443,6 +443,7 @@ def test_encrypted_backup_restore_does_not_claim_remote_upload(memory, tmp_path,
             "sync_root": str(cloud),
             "directory": str(cloud / "archive"),
             "password_ref": str(tmp_path / ".secrets/backup.key"),
+            "minimum_free_bytes": 0,
         }
     }
     with connection(memory) as conn:
@@ -451,7 +452,9 @@ def test_encrypted_backup_restore_does_not_claim_remote_upload(memory, tmp_path,
     assert result["targets"][0]["status"] == "prepared"
     assert result["targets"][0]["verified_remote"] is False
     outcome = restore_probe(memory, "icloud")
-    assert outcome["verified_restore"] and outcome["records"] == 1
+    assert outcome["verified_catalog"] and outcome["records"] == 1
+    assert not outcome["verified_restore"] and outcome["path"] is None
+    assert not list((memory.data_dir / "snapshots").glob("restore-*"))
     assert outcome["verified_remote"] is False
     # The cloud folder contains only the encrypted restic repository, not plaintext source notes.
     for path in cloud.rglob("*"):

@@ -106,6 +106,34 @@ paths:
           description: Storage or local model unavailable or busy
         '409':
           description: Selected source revision changed
+  /api/graph/preview:
+    get:
+      operationId: getGraphPreview
+      summary: Recently added conversations with their project and source links
+      responses:
+        '200':
+          description: A preview of up to 24 conversations, with no total count or card edges
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [preview, nodes, links, shown_records]
+                properties:
+                  preview:
+                    type: boolean
+                    enum: [true]
+                  nodes:
+                    type: array
+                    items:
+                      type: object
+                  links:
+                    type: array
+                    items:
+                      type: object
+                  shown_records:
+                    type: integer
+                    minimum: 0
+                    maximum: 24
   /api/graph:
     get:
       operationId: exploreGraph

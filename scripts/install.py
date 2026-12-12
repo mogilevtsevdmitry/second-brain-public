@@ -43,6 +43,9 @@ def install(*, mount=True, extra_paths=()):
     releases.mkdir(mode=0o700, exist_ok=True)
     log_dir = INSTALL / "logs"
     log_dir.mkdir(mode=0o700, exist_ok=True)
+    launcher_log = log_dir / "launcher.log"
+    launcher_log.touch(mode=0o600, exist_ok=True)
+    launcher_log.chmod(0o600)
     PLIST.parent.mkdir(parents=True, exist_ok=True)
     version = Path(mkdtemp(prefix=revision[:12] + "-", dir=releases))
     created = []
@@ -75,8 +78,8 @@ def install(*, mount=True, extra_paths=()):
             "ThrottleInterval": 60,
             "WorkingDirectory": str(APP),
             "EnvironmentVariables": {"PATH": ":".join([*extra_paths, system_path])},
-            "StandardOutPath": str(log_dir / "server.log"),
-            "StandardErrorPath": str(log_dir / "server.log"),
+            "StandardOutPath": str(launcher_log),
+            "StandardErrorPath": str(launcher_log),
         }
         with PLIST.open("xb") as out:
             created.append(PLIST)

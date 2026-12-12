@@ -38,7 +38,7 @@ The [local web interface](http://127.0.0.1:8765) opens after installation. The a
 - Previously indexed excerpts retain their ready state. Search and project lists use registered aliases.
 - Source quotations and local drafts of answers and summaries with verifiable citations.
 - Local card suggestions, explicit deadlines and owners, and visible disagreements. You review suggestions before they are confirmed.
-- Search, filters, and pagination across the graph, with tentative similarity links shown separately.
+- The 3D graph opens with a preview of 24 recent records, then loads pages of up to 400 records. Search and filters cover the full catalog. Similarity links are optional.
 - Optional local cross-encoder reranking and a cache of verified text revisions.
 
 See the [architecture](docs/architecture.md), [local model](docs/local-model.md), [sources and backfill](docs/autonomous-completion.md), and [external dependencies](docs/operator-boundaries.md) guides.
@@ -52,6 +52,8 @@ The Sources page shows each source's status, latest update, record count, and re
 The email cursor is saved after every processed message. After an interruption, scanning resumes from the next folder and includes custom IMAP folders. Gmail uses All Mail when the server advertises it. Unavailable or oversized messages stay in the retry queue. GitLab project discovery goes beyond the first thousand projects and reports an error if it reaches its safety limit. To restrict an account to specific projects, set `project_paths` to a list of exact `group/project` paths.
 
 Full, consistent backups are encrypted with **restic** and stored in the configured iCloud Drive or Yandex Disk folders. Automatic full backups run once a day after midnight (`backup_timezone` defaults to `Asia/Yekaterinburg`). A missed backup runs at the first opportunity after the Mac wakes or the drive reconnects. Each destination is tracked separately across restarts, so retries target failed destinations. You can also start a manual backup. Import and text export run on a separate five-minute cycle. The interface shows local snapshot creation, confirmed remote upload, and restore verification as separate states. GitHub text exports contain redacted text. Binary attachments and catalogs stay local.
+
+Restore checks validate the SQLite catalog and run an offline vector search. Backup retention is a dry run by default. An optional hourly monitor checks storage, backups, indexing progress, and configured search probes. See the [operations guide](docs/operations.md).
 
 If a backup destination has less than 1 GiB free, the app pauses new backups, reports the shortage, and retains information about the previous snapshot. Increase `minimum_free_bytes` for a destination that needs more room for attachments.
 

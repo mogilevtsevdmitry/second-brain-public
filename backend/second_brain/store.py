@@ -53,17 +53,37 @@ CREATE TABLE IF NOT EXISTS embedding_cache (
  PRIMARY KEY(content_hash,model_key));
 """
 
+SCHEMA_VERSION = 1
+
+
+def catalog_version(conn):
+    version = conn.execute("PRAGMA user_version").fetchone()[0]
+    if version not in (0, SCHEMA_VERSION):
+        raise RuntimeError(f"unsupported_schema_version:{version}")
+    if version == 0:
+        columns = {row[1] for row in conn.execute("PRAGMA table_info(messages)")}
+        if columns and columns != {"record_id", "position", "role", "text", "timestamp"}:
+            raise RuntimeError("unsupported_legacy_messages_schema")
+    return version
+
 
 @contextmanager
 def connection(settings: Settings):
     settings.check_storage()
     settings.db_path.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(settings.db_path, timeout=30)
-    conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA journal_mode=WAL")
-    conn.execute("PRAGMA foreign_keys=ON")
-    conn.executescript(SCHEMA + WORKSPACE_SCHEMA)
     try:
+        version = catalog_version(conn)
+        conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA journal_mode=WAL")
+        conn.execute("PRAGMA foreign_keys=ON")
+        if version == 0:
+            conn.executescript(
+                "BEGIN IMMEDIATE;\n"
+                + SCHEMA
+                + WORKSPACE_SCHEMA
+                + f"\nPRAGMA user_version={SCHEMA_VERSION};\nCOMMIT;"
+            )
         yield conn
         conn.commit()
     except BaseException:
@@ -148,7 +168,8 @@ def save_record(settings, conn, record):
     )
     for i, msg in enumerate(record["messages"]):
         conn.execute(
-            "INSERT INTO messages VALUES(?,?,?,?,?)", (rid, i, msg["role"], msg["text"], msg.get("timestamp"))
+            "INSERT INTO messages(record_id,position,role,text,timestamp) VALUES(?,?,?,?,?)",
+            (rid, i, msg["role"], msg["text"], msg.get("timestamp")),
         )
         for part_no, text in enumerate(split_text(msg["text"])):
             content_hash = digest(text)

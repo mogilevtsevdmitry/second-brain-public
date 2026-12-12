@@ -59,12 +59,14 @@ type Link = LinkObject<NodeData, LinkData>;
 type Data = {
   nodes: Node[];
   links: Link[];
-  total_records: number;
+  total_records?: number;
   shown_records: number;
-  truncated: boolean;
-  next_offset: number | null;
-  similarity: { status: string; checked_records: number; threshold: number };
+  truncated?: boolean;
+  next_offset?: number | null;
+  similarity?: { status: string; checked_records: number; threshold: number };
+  preview?: boolean;
 };
+const PAGE_SIZE = 400;
 const colors = [
   "#8e9ce9",
   "#6fbfa8",
@@ -177,9 +179,9 @@ function GraphScene({
   }, []);
   useEffect(() => {
     const controller = new AbortController();
-    const timer = setTimeout(() => {
+    const timer = setTimeout(async () => {
       const params = new URLSearchParams({
-        limit: "3000",
+        limit: String(PAGE_SIZE),
         offset: String(offset),
         project: projectFilter,
         source: sourceFilter,
@@ -189,16 +191,34 @@ function GraphScene({
         record_id: anchor,
       });
       setError("");
-      api<Data>("/graph?" + params, { signal: controller.signal })
-        .then((data) => {
-          objects.current.clear();
-          setRaw(data);
-          setSelected(null);
-          setSettled(false);
-        })
-        .catch((e) => {
-          if (e.name !== "AbortError") setError(e.message);
-        });
+      function showGraph(data: Data) {
+        if (controller.signal.aborted) return;
+        objects.current.clear();
+        setRaw(data);
+        setSelected(null);
+        setSettled(false);
+      }
+      if (!offset && !projectFilter && !sourceFilter && !query && !similarity && !anchor) {
+        try {
+          showGraph(await api<Data>("/graph/preview", {
+            signal: AbortSignal.any([controller.signal, AbortSignal.timeout(20000)]),
+          }));
+        } catch {
+          if (controller.signal.aborted) return;
+        }
+      }
+      try {
+        showGraph(await api<Data>("/graph?" + params, {
+          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(300000)]),
+        }));
+      } catch (e) {
+        if (controller.signal.aborted) return;
+        setError(
+          e instanceof Error && e.name !== "TimeoutError"
+            ? e.message
+            : "Данные основной карты не успели загрузиться. Можно выбрать один проект.",
+        );
+      }
     }, 300);
     return () => {
       clearTimeout(timer);
@@ -563,7 +583,7 @@ function GraphScene({
       onPointerDownCapture={pauseForNavigation}
       onWheelCapture={pauseForNavigation}
     >
-      {error ? (
+      {error && !raw?.preview ? (
         <div className="graph3d-error">{error}</div>
       ) : !raw ? (
         <div className="graph3d-loading">
@@ -673,7 +693,9 @@ function GraphScene({
               ? `${data.nodes.length.toLocaleString("ru-RU")} узлов · ${data.links.length.toLocaleString("ru-RU")} связей`
               : "Загрузка"}
             {raw?.truncated ? " · показана часть истории" : ""}
+            {raw?.preview && !error ? " · загружаем основную карту" : ""}
           </p>
+          {raw?.preview && error && <p role="status">{error}</p>}
         </div>
         <div className="graph3d-search">
           <Search size={15} />
@@ -868,18 +890,20 @@ function GraphScene({
           <i />
           Приближай
           <i />
-          {raw
-            ? raw.shown_records
-              ? `${offset + 1}–${offset + raw.shown_records} из ${raw.total_records} записей`
-              : `0 из ${raw.total_records} записей`
-            : "Нажми на узел, чтобы погрузиться"}
+          {raw?.preview
+            ? `Недавно добавленные записи · ${raw.shown_records}`
+            : raw
+              ? raw.shown_records
+                ? `${offset + 1}–${offset + raw.shown_records} из ${raw.total_records} записей`
+                : `0 из ${raw.total_records} записей`
+              : "Нажми на узел, чтобы погрузиться"}
           {similarity &&
             ` · сходство: ${raw?.similarity?.checked_records || 0} записей · не подтверждённая связь`}
           {anchor && (
             <button onClick={() => setAnchor("")}>Вернуться к карте</button>
           )}
           {!anchor && offset > 0 && (
-            <button onClick={() => setOffset(Math.max(0, offset - 3000))}>
+            <button onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))}>
               Предыдущие
             </button>
           )}

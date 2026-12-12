@@ -1,7 +1,10 @@
+import asyncio
 import json
 import subprocess
+import threading
 import zipfile
 
+import httpx
 import numpy as np
 import pytest
 from fastapi.testclient import TestClient
@@ -280,6 +283,47 @@ def test_writer_lock_and_disconnected_storage(settings, tmp_path):
         with connection(disconnected):
             pass
     assert not disconnected.data_dir.exists()
+
+
+def test_storage_responds_while_overlapping_status_requests_share_one_read(settings, monkeypatch, tmp_path):
+    seed(settings, record())
+    service = Service(settings, Search(settings, DeterministicEmbeddings()))
+    original_status = service.status
+    started = threading.Event()
+    finish = threading.Event()
+    calls = []
+
+    def slow_status():
+        calls.append(True)
+        started.set()
+        assert finish.wait(5)
+        return original_status()
+
+    monkeypatch.setattr(service, "status", slow_status)
+    app = create_app(settings, service, scheduling=False)
+
+    async def verify():
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+            reads = [asyncio.create_task(client.get("/api/status")) for _ in range(2)]
+            try:
+                assert await asyncio.to_thread(started.wait, 2)
+                response = await asyncio.wait_for(client.get("/api/storage"), timeout=2)
+                assert response.json() == {
+                    "connected": True,
+                    "path": str(settings.data_dir),
+                    "managed_volume": False,
+                }
+                assert all(not read.done() for read in reads)
+            finally:
+                finish.set()
+            results = await asyncio.gather(*reads)
+            assert [r.json()["records"] for r in results] == [1, 1]
+            assert len(calls) == 1
+            settings.volume = tmp_path / "disconnected"
+            assert (await client.get("/api/storage")).status_code == 503
+
+    asyncio.run(verify())
 
 
 def test_api_contract_csrf_pagination_and_local_only(settings):

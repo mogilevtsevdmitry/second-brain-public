@@ -54,9 +54,29 @@ def test_graph_filters_and_pagination_search_the_whole_catalogue(env):
     seed("private", project="B")
     first = client.get("/api/graph", params={"project": "A", "limit": 2}).json()
     assert first["shown_records"] == 2 and first["total_records"] == 5 and first["next_offset"] == 2
+    latest = client.get("/api/graph", params={"limit": 2}).json()
+    next_page = client.get("/api/graph", params={"limit": 2, "offset": latest["next_offset"]}).json()
+    assert [n["label"] for n in latest["nodes"] if n["kind"] == "record"] == ["note-4", "note-3"]
+    assert [n["label"] for n in next_page["nodes"] if n["kind"] == "record"] == ["note-2", "note-1"]
     old = client.get("/api/graph", params={"q": "note-0"}).json()
     assert [n["label"] for n in old["nodes"] if n["kind"] == "record"] == ["note-0"]
     assert all(n.get("project") != "B" for n in first["nodes"])
+
+
+def test_graph_preview_uses_recent_insertions_without_count_or_card_graph(env, monkeypatch):
+    settings, service, client, seed = env
+    for i in range(26):
+        seed(f"import-{i}", when="2025-01-01" if i == 25 else "2026-01-01")
+
+    def expensive_cards(*args, **kwargs):
+        pytest.fail("The preview should not read cards")
+
+    monkeypatch.setattr("second_brain.graph.graph_data", expensive_cards)
+    graph = client.get("/api/graph/preview").json()
+    assert graph["preview"] and graph["shown_records"] == 24 and "total_records" not in graph
+    records = [node["label"] for node in graph["nodes"] if node["kind"] == "record"]
+    assert records == [f"import-{i}" for i in range(25, 1, -1)]
+    assert len(graph["links"]) == 2 * len(records)
 
 
 def test_similarity_is_unverified_scoped_and_can_find_an_old_anchor(env):

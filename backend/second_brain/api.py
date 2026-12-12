@@ -1,20 +1,24 @@
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 import threading
 import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
+from time import perf_counter
 from typing import Literal
 
 from fastapi import FastAPI, File, HTTPException, Query, Request, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from .metrics import search_event
 from .service import Service
 from .settings import Settings
 from .store import connection, get_state, now, put_state
@@ -71,6 +75,7 @@ def create_app(settings=None, service=None, scheduling=True):
     settings = settings or Settings.load()
     service = service or Service(settings)
     provider = Provider.model_validate(settings.generation)
+    status_read = None
 
     @asynccontextmanager
     async def lifespan(app):
@@ -113,10 +118,25 @@ def create_app(settings=None, service=None, scheduling=True):
     async def storage_error(request, exc):
         return JSONResponse({"detail": str(exc)}, status_code=503)
 
+    @app.get("/api/storage")
+    def storage_status():
+        settings.check_storage()
+        return settings.storage_status()
+
+    async def read_status():
+        nonlocal status_read
+        try:
+            return await run_in_threadpool(service.status)
+        finally:
+            status_read = None
+
     @app.get("/api/status")
-    def status():
+    async def status():
+        nonlocal status_read
+        if status_read is None:
+            status_read = asyncio.create_task(read_status())
         return {
-            **service.status(),
+            **await asyncio.shield(status_read),
             "generation_provider": {
                 "name": PROVIDER_TITLES[provider.kind],
                 "external": provider.external,
@@ -228,6 +248,12 @@ def create_app(settings=None, service=None, scheduling=True):
             settings, service.search, limit, offset, project, source, q, similarity, min_similarity, record_id
         )
 
+    @app.get("/api/graph/preview")
+    def graph_preview():
+        from .graph import explore
+
+        return explore(settings, service.search, preview=True)
+
     from .answers import LocalGenerator, answer, summarize
 
     generator = LocalGenerator(provider=provider)
@@ -260,7 +286,22 @@ def create_app(settings=None, service=None, scheduling=True):
         mode: Literal["hybrid", "lexical"] = "hybrid",
         rerank: bool = False,
     ):
-        return service.search.search(q, source, project, mode, rerank=rerank)
+        start = perf_counter()
+        result = None
+        try:
+            result = service.search.search(q, source, project, mode, rerank=rerank)
+            return result
+        finally:
+            count = len((result or {}).get("results", []))
+            search_event(
+                settings,
+                "api-search",
+                mode,
+                start,
+                found=(result or {}).get("found_records", count),
+                shown=count,
+                success=result is not None,
+            )
 
     def submit(kind, **args):
         settings.check_storage()

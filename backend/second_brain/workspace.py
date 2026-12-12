@@ -575,9 +575,15 @@ def get_card(settings, cid):
         return _get(conn, cid)
 
 
-def _relations(conn):
+def _relations(conn, superseded_targets=None):
     result = []
-    for row in conn.execute("SELECT * FROM memory_relations ORDER BY created_at,id"):
+    sql, params = "SELECT * FROM memory_relations", []
+    if superseded_targets is not None:
+        if not superseded_targets:
+            return result
+        params = sorted(superseded_targets)
+        sql += " WHERE kind='supersedes' AND target_id IN (" + ",".join("?" for _ in params) + ")"
+    for row in conn.execute(sql + " ORDER BY created_at,id", params):
         item = dict(row)
         a, b = _get(conn, row["source_id"]), _get(conn, row["target_id"])
         item["active"] = (
@@ -592,6 +598,61 @@ def _relations(conn):
         )
         result.append(item)
     return result
+
+
+def memory_search(settings, search, project, question, mode, limit, exclude_ids):
+    data = search.search(question, project=project, mode=mode, limit=limit, exclude_ids=exclude_ids)
+    results, matched = [], set()
+    with connection(settings) as conn:
+        aliases = {name.casefold() for name in project_names(conn, project) or []}
+        for item in data["results"]:
+            key = (item["record_id"], item["revision"], item["position"])
+            original = conn.execute(
+                """SELECT r.project,m.text FROM records r JOIN messages m ON m.record_id=r.id
+                   WHERE r.id=? AND r.revision=? AND m.position=?""",
+                key,
+            ).fetchone()
+            if not original or original["project"].casefold() not in aliases:
+                continue
+            start = original["text"].find(item["text"])
+            if start < 0:
+                continue
+            cards = []
+            evidence = conn.execute(
+                "SELECT card_id,quote FROM memory_evidence WHERE record_id=? AND revision=? AND position=?",
+                key,
+            )
+            for entry in evidence:
+                quote_at = original["text"].find(entry["quote"])
+                if (
+                    quote_at < 0
+                    or quote_at >= start + len(item["text"])
+                    or quote_at + len(entry["quote"]) <= start
+                ):
+                    continue
+                card = _get(conn, entry["card_id"])
+                if card["merged_into"] or not any(
+                    part["active"]
+                    and (part["record_id"], part["revision"], part["position"]) == key
+                    and part["quote"] == entry["quote"]
+                    for part in card["evidence"]
+                ):
+                    continue
+                matched.add(card["id"])
+                cards.append({"id": card["id"], "status": card["status"], "kind": card["kind"]})
+            results.append(
+                {**item, "original_text": original["text"], "excerpt_start": start, "cards": cards}
+            )
+        replacements = {}
+        for relation in _relations(conn, matched):
+            if relation["active"]:
+                replacement = _get(conn, relation["source_id"])
+                if replacement["project"].casefold() in aliases:
+                    replacements.setdefault(relation["target_id"], []).append(relation["source_id"])
+        for item in results:
+            for card in item["cards"]:
+                card["superseded_by"] = replacements.get(card["id"], [])
+    return {**data, "results": results, "found": data["found_records"]}
 
 
 def list_cards(
@@ -623,7 +684,7 @@ def list_cards(
                 return {"cards": [], "total": 0, "relations": []}
             where.append("c.id IN (SELECT id FROM memory_card_fts WHERE memory_card_fts MATCH ?)")
             params.append(" AND ".join('"' + t + '"*' for t in terms))
-        if not include_stale:
+        if not include_stale and record_ids is None:
             where.append(
                 """EXISTS (SELECT 1 FROM memory_evidence e JOIN records r INDEXED BY records_retrieval_metadata ON r.id=e.record_id AND r.revision=e.revision WHERE e.card_id=c.id AND NOT EXISTS
                     (SELECT 1 FROM memory_evidence_exclusions x WHERE x.card_id=e.card_id AND x.record_id=e.record_id AND x.revision=e.revision AND x.position=e.position))"""
@@ -633,15 +694,24 @@ def list_cards(
                 return {"cards": [], "total": 0, "relations": [], "next_offset": None}
             selected_records = sorted(record_ids)
             where.append(
-                """EXISTS (SELECT 1 FROM memory_evidence se JOIN records sr ON sr.id=se.record_id AND sr.revision=se.revision
-                WHERE se.card_id=c.id AND se.record_id IN ("""
+                """c.id IN (SELECT se.card_id FROM memory_evidence se INDEXED BY memory_evidence_record
+                JOIN records sr INDEXED BY records_retrieval_metadata ON sr.id=se.record_id AND sr.revision=se.revision
+                WHERE se.record_id IN ("""
                 + ",".join("?" for _ in selected_records)
                 + """ ) AND NOT EXISTS
                 (SELECT 1 FROM memory_evidence_exclusions x WHERE x.card_id=se.card_id AND x.record_id=se.record_id
                 AND x.revision=se.revision AND x.position=se.position))"""
             )
             params.extend(selected_records)
-        if status == "current":
+        if status == "review_due":
+            where.append("""c.status IN ('confirmed','open') AND
+                julianday('now') - julianday(COALESCE(
+                    (SELECT max(v.at) FROM memory_reviews v WHERE v.card_id=c.id), c.updated_at
+                )) >= CASE WHEN EXISTS (
+                    SELECT 1 FROM memory_aliases a JOIN records recent ON recent.project=a.alias COLLATE NOCASE
+                    WHERE a.project_id=c.project_id AND julianday(recent.updated_at)>=julianday('now','-30 days')
+                ) THEN 90 ELSE 180 END""")
+        elif status == "current":
             where.append("c.status IN ('confirmed','open')")
         elif status:
             where.append("c.status=?")
@@ -855,9 +925,11 @@ def week(settings, project_filter="", start=None):
 
 def graph_data(settings, record_ids, limit=300):
     # Only evidence attached to currently displayed records; never dangling graph links.
-    cards = list_cards(settings, limit=limit, record_ids=record_ids)["cards"]
+    if not record_ids:
+        return [], []
+    page = list_cards(settings, limit=limit, record_ids=record_ids)
     nodes, links, shown = [], [], set()
-    for card in cards:
+    for card in page["cards"]:
         evidence = [e for e in card["evidence"] if e["active"] and e["record_id"] in record_ids]
         if not evidence:
             continue
@@ -886,9 +958,7 @@ def graph_data(settings, record_ids, limit=300):
                     "confirmed": card["status"] in {"confirmed", "open", "done"},
                 }
             )
-    with connection(settings) as conn:
-        relations = _relations(conn)
-    for rel in relations:
+    for rel in page["relations"]:
         if rel["source_id"] in shown and rel["target_id"] in shown:
             links.append(
                 {

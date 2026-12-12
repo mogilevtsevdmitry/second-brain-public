@@ -129,6 +129,7 @@ function App() {
     return () => window.removeEventListener("hashchange", sync);
   }, []);
   const [status, setStatus] = useState<Status | null>(null);
+  const [storage, setStorage] = useState<"checking" | "connected" | "unavailable">("checking");
   const [error, setError] = useState("");
   const [toast, setToast] = useState("");
   const [query, setQuery] = useState("");
@@ -199,7 +200,7 @@ function App() {
     refreshing.current = true;
     try {
       setStatus(
-        await api<Status>("/status", { signal: AbortSignal.timeout(15000) }),
+        await api<Status>("/status", { signal: AbortSignal.timeout(180000) }),
       );
       setError("");
     } catch (e) {
@@ -215,9 +216,26 @@ function App() {
   }, []);
   useEffect(() => {
     void refresh();
-    const timer = setInterval(() => void refresh(), 2500);
+    const timer = setInterval(() => void refresh(), 10000);
     return () => clearInterval(timer);
   }, [refresh]);
+  useEffect(() => {
+    let active = true;
+    async function checkStorage() {
+      try {
+        await api<Status["storage"]>("/storage", { signal: AbortSignal.timeout(8000) });
+        if (active) setStorage("connected");
+      } catch {
+        if (active) setStorage("unavailable");
+      }
+    }
+    void checkStorage();
+    const timer = setInterval(() => void checkStorage(), 15000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, []);
   useEffect(() => {
     if (!toast) return;
     const timer = setTimeout(() => setToast(""), 4500);
@@ -447,7 +465,7 @@ function App() {
             >
               <Icon size={18} />
               <span>{name}</span>
-              {id === "library" && <small>{status?.records || 0}</small>}
+              {id === "library" && status && <small>{status.records}</small>}
               {id === "backups" && status?.last_export?.verified && (
                 <span className="tiny-dot" />
               )}
@@ -472,7 +490,7 @@ function App() {
               <small>{p.records}</small>
             </button>
           ))}
-          {!status?.projects.length && (
+          {status && !status.projects.length && (
             <p className="nav-hint">
               Проекты появятся после импорта разговоров
             </p>
@@ -484,10 +502,14 @@ function App() {
             <div>
               <strong>Хранилище</strong>
               <small>
-                {status ? "Память подключена" : "Ожидание хранилища"}
+                {storage === "connected"
+                  ? "Память подключена"
+                  : storage === "checking"
+                    ? "Проверяем хранилище"
+                    : "Не удалось проверить хранилище"}
               </small>
             </div>
-            <span className={"tiny-dot " + (!status ? "warning" : "")} />
+            <span className={"tiny-dot " + (storage !== "connected" ? "warning" : "")} />
           </div>
           <div className="profile">
             <span className="avatar">SB</span>
@@ -694,42 +716,51 @@ function App() {
             </>
           )}
           {page === "overview" && !query && (
-            <div className="metrics">
-              <Metric
-                label="Записей в памяти"
-                value={status?.records || 0}
-                icon={<MessageSquare size={18} />}
-              />
-              <Metric
-                label="Проектов связано"
-                value={status?.projects.length || 0}
-                icon={<Folder size={18} />}
-              />
-              <Metric
-                label="Фрагментов для поиска"
-                value={status?.chunks || 0}
-                icon={<Database size={18} />}
-              />
-              <div className="metric">
-                <span className="metric-icon">
-                  <Sparkles size={18} />
-                </span>
-                <span className="metric-value">
-                  {status?.chunks
-                    ? Math.round((status.indexed / status.chunks) * 100)
-                    : 0}
-                  <small>%</small>
-                </span>
-                <span className="metric-label">Готово к поиску по смыслу</span>
-                <div className="mini-progress">
-                  <i
-                    style={{
-                      width: `${status?.chunks ? (status.indexed / status.chunks) * 100 : 0}%`,
-                    }}
-                  />
+            <>
+              {!status && storage === "connected" && (
+                <p className="note" role="status">
+                  Хранилище подключено. Загружаем статистику…
+                </p>
+              )}
+              <div className="metrics" aria-busy={!status}>
+                <Metric
+                  label="Записей в памяти"
+                  value={status?.records}
+                  icon={<MessageSquare size={18} />}
+                />
+                <Metric
+                  label="Проектов связано"
+                  value={status?.projects.length}
+                  icon={<Folder size={18} />}
+                />
+                <Metric
+                  label="Фрагментов для поиска"
+                  value={status?.chunks}
+                  icon={<Database size={18} />}
+                />
+                <div className="metric">
+                  <span className="metric-icon">
+                    <Sparkles size={18} />
+                  </span>
+                  <span className="metric-value">
+                    {status
+                      ? status.chunks
+                        ? Math.round((status.indexed / status.chunks) * 100)
+                        : 0
+                      : "—"}
+                    {status && <small>%</small>}
+                  </span>
+                  <span className="metric-label">Готово к поиску по смыслу</span>
+                  <div className="mini-progress">
+                    <i
+                      style={{
+                        width: `${status?.chunks ? (status.indexed / status.chunks) * 100 : 0}%`,
+                      }}
+                    />
+                  </div>
                 </div>
               </div>
-            </div>
+            </>
           )}
           {page === "overview" && !query && (
             <button className="graph-entry" onClick={() => setPage("graph")}>
@@ -874,7 +905,7 @@ function App() {
                   <ArrowDownToLine size={14} />
                 </button>
               )}
-              {(query ? results.length === 0 : cards.length === 0) && (
+              {(query ? results.length === 0 : status && cards.length === 0) && (
                 <div className="empty">
                   <div className="empty-symbol">
                     <Layers size={28} />
@@ -949,7 +980,7 @@ function App() {
                     <strong>{s.records}</strong>
                   </div>
                 ))}
-                {!status?.sources.length && (
+                {status && !status.sources.length && (
                   <p>Подключённые источники появятся после первого импорта.</p>
                 )}
               </div>
@@ -1357,13 +1388,13 @@ function Metric({
   icon,
 }: {
   label: string;
-  value: number;
+  value?: number;
   icon: React.ReactNode;
 }) {
   return (
     <div className="metric">
       <span className="metric-icon">{icon}</span>
-      <span className="metric-value">{value.toLocaleString("ru-RU")}</span>
+      <span className="metric-value">{value?.toLocaleString("ru-RU") ?? "—"}</span>
       <span className="metric-label">{label}</span>
     </div>
   );

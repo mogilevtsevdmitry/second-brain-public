@@ -1,0 +1,22 @@
+$kind: http-request
+name: Project memory search
+url: '{{baseUrl}}/api/workspace/search-memory'
+method: POST
+headers:
+  X-Second-Brain: local
+  Content-Type: application/json
+body:
+  type: json
+  content: '{"project":"Example","question":"порт","mode":"lexical"}'
+order: 3500
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: |
+    pm.test("HTTP 200", () => pm.response.to.have.status(200));
+    pm.test("Scoped results include evidence coordinates and card status list", () => {
+      const body = pm.response.json();
+      pm.expect(body.results.length).to.be.greaterThan(0);
+      pm.expect(body.results.every(row => row.project === "Example" &&
+        typeof row.position === "number" && Array.isArray(row.cards))).to.equal(true);
+    });

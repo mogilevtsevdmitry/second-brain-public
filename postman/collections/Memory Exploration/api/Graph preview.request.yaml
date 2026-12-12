@@ -1,0 +1,19 @@
+$kind: http-request
+url: '{{baseUrl}}/api/graph/preview'
+method: GET
+headers:
+  Accept: application/json
+order: 2900
+scripts:
+- type: afterResponse
+  language: text/javascript
+  code: |
+    pm.test("HTTP 200", () => pm.response.to.have.status(200));
+    pm.test("Recent conversations with real membership links", () => {
+      const graph = pm.response.json();
+      pm.expect(graph.preview).to.equal(true);
+      pm.expect(graph.shown_records).to.equal(3);
+      pm.expect(graph).not.to.have.property("total_records");
+      pm.expect(graph.links).to.have.lengthOf(6);
+      pm.expect(graph.links.every(link => link.kind.endsWith("_membership"))).to.equal(true);
+    });
